@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { getAuthToken } from './sessionStore';
 
-const PROD_BACKEND = 'https://sripoojahomam-f7bvaqfxgreghkeu.centralindia-01.azurewebsites.net';
+const PROD_BACKEND = 'https://sri-api.aatreya.org';
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL || PROD_BACKEND;
 
 export const api = axios.create({

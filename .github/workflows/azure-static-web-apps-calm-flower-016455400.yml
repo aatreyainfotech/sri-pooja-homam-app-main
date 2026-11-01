@@ -27,7 +27,7 @@ jobs:
       - name: Export Expo web build
         run: npx expo export --platform web --output-dir dist
         env:
-          EXPO_PUBLIC_BACKEND_URL: https://sripoojahomam-f7bvaqfxgreghkeu.centralindia-01.azurewebsites.net
+          EXPO_PUBLIC_BACKEND_URL: https://sri-api.aatreya.org
           CI: "false"
 
       - name: Copy public img assets to dist
