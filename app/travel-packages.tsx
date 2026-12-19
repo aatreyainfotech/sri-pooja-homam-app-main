@@ -1,55 +1,56 @@
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, useWindowDimensions,
 } from 'react-native';
+import { FD } from '../src/constants/theme';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebFooter from '../src/components/WebFooter';
 
-const GOLD = '#C9922A';
-const SAFFRON = '#8B3520';
+const GOLD = '#D4A64A';
+const SAFFRON = '#7A2424';
 const IS_WEB = Platform.OS === 'web';
 
 const PACKAGES = [
   {
     name: 'Char Dham Yatra', duration: '12 Days / 11 Nights', price: '₹45,000',
-    color: '#7A3020', icon: 'mountain',
+    color: '#7A2424', icon: 'mountain',
     temples: ['Badrinath', 'Kedarnath', 'Gangotri', 'Yamunotri'],
     includes: ['Air/Train tickets', 'Hotel stays', 'Meals (Satvik)', 'Puja arrangements', 'Guide'],
     desc: 'The most sacred pilgrimage in Hinduism — visit all four holy abodes of the gods in the Himalayas.',
   },
   {
     name: 'Jyotirlinga Tour', duration: '16 Days / 15 Nights', price: '₹55,000',
-    color: '#C9922A', icon: 'flame',
+    color: '#D4A64A', icon: 'flame',
     temples: ['Somnath', 'Mallikarjuna', 'Mahakaleshwar', 'Omkareshwar', 'Kedarnath', 'Bhimashankar', 'Trimbakeshwar', 'Vaidyanath', 'Nageshwar', 'Rameshwaram', 'Ghrishneshwar', 'Kashi Vishwanath'],
     includes: ['Train/flight', '4-star stays', 'All meals', 'Priest for abhishekam', 'Tour manager'],
     desc: 'Visit all 12 sacred Jyotirlingas spread across India in one divine journey.',
   },
   {
     name: 'South India Temple Tour', duration: '10 Days / 9 Nights', price: '₹38,000',
-    color: '#A67A1E', icon: 'business',
+    color: '#B88A35', icon: 'business',
     temples: ['Tirupati', 'Meenakshi Madurai', 'Rameshwaram', 'Thanjavur', 'Chidambaram'],
     includes: ['Flight tickets', '3-star hotels', 'Vegetarian meals', 'Temple darshans', 'AC transport'],
     desc: 'Explore magnificent Dravidian temples of South India with grand gopurams and ancient sculptures.',
   },
   {
     name: 'Shakti Peetha Tour', duration: '14 Days / 13 Nights', price: '₹50,000',
-    color: '#9A4130', icon: 'rose',
+    color: '#8E2B2B', icon: 'rose',
     temples: ['Kamakhya', 'Kalighat', 'Vindhyavasini', 'Kolhapur Mahalaxmi', 'Ambaji', 'Vaishno Devi'],
     includes: ['Air + rail travel', 'Hotel accommodation', 'Puja prasadam', 'Certified guide', 'Insurance'],
     desc: 'Sacred journey to the divine Shakti Peethas — goddess shrines of immense spiritual power.',
   },
   {
     name: 'Varanasi & Mathura Spiritual', duration: '6 Days / 5 Nights', price: '₹22,000',
-    color: '#8B3520', icon: 'water',
+    color: '#7A2424', icon: 'water',
     temples: ['Kashi Vishwanath', 'Sankat Mochan', 'Krishna Janmabhoomi', 'Banke Bihari', 'Vrindavan'],
     includes: ['Train travel', 'Heritage hotels', 'Ganga Aarti experience', 'Boat ride', 'Priest arrangements'],
     desc: 'Experience the spiritual essence of Varanasi ghats and the birthplace of Lord Krishna in Mathura.',
   },
   {
     name: 'Custom Pilgrimage', duration: 'Flexible', price: 'Custom Quote',
-    color: '#A67A1E', icon: 'settings',
+    color: '#B88A35', icon: 'settings',
     temples: ['Your choice of temples'],
     includes: ['Personalized itinerary', 'Flexible dates', 'All arrangements', 'Dedicated coordinator', '24/7 support'],
     desc: 'Design your own sacred journey — we handle all logistics, puja bookings, and accommodation.',
@@ -64,7 +65,7 @@ export default function TravelPackagesPage() {
   if (IS_WEB) {
     return (
       <View style={{ flex: 1, backgroundColor: '#FFF8E7', ...(Platform.OS === 'web' ? { overflowY: 'auto' } as any : {}) }}>
-        <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={s.hero}>
+        <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={s.hero}>
           <Text style={s.heroOm}>ॐ</Text>
           <View style={{ maxWidth: innerW, alignSelf: 'center', width: '100%', paddingHorizontal: 24 }}>
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
@@ -74,7 +75,7 @@ export default function TravelPackagesPage() {
             <View style={s.badge}>
               <Text style={s.badgeText}>CURATED PILGRIMAGES</Text>
             </View>
-            <Text style={s.heroTitle}>Travel Packages</Text>
+            <Text style={[s.heroTitle, FD]}>Travel Packages</Text>
             <Text style={s.heroSub}>Handcrafted spiritual journeys to India's holiest destinations</Text>
             <View style={s.statsRow}>
               {[{ v: '6+', l: 'Tour Types' }, { v: '50+', l: 'Destinations' }, { v: '4.9★', l: 'Rated' }, { v: '5000+', l: 'Yatris' }].map((x) => (
@@ -165,7 +166,7 @@ export default function TravelPackagesPage() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#FFF8E7' }} edges={['top']}>
-      <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={{ paddingBottom: 20 }}>
+      <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={{ paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8 }}>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="chevron-back" size={26} color="#fff" />
@@ -198,11 +199,11 @@ const s = StyleSheet.create({
   heroOm: { position: 'absolute', right: 0, top: -20, fontSize: 260, color: 'rgba(255,140,0,0.06)', fontWeight: '400' } as any,
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 20, alignSelf: 'flex-start' },
   backText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  badge: { backgroundColor: 'rgba(212,175,55,0.15)', alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)', marginBottom: 16 },
+  badge: { backgroundColor: 'rgba(212,166,74,0.15)', alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,166,74,0.35)', marginBottom: 16 },
   badgeText: { color: GOLD, fontSize: 10, fontWeight: '800', letterSpacing: 2 },
-  heroTitle: { color: '#fff', fontSize: 48, fontWeight: '900', lineHeight: 56 },
+  heroTitle: { color: '#fff', fontSize: 48, fontWeight: '700', lineHeight: 56 },
   heroSub: { color: 'rgba(255,255,255,0.72)', fontSize: 17, marginTop: 10, maxWidth: 560, lineHeight: 27 },
-  statsRow: { flexDirection: 'row', gap: 32, marginTop: 36, paddingTop: 24, borderTopWidth: 1, borderTopColor: 'rgba(212,175,55,0.2)', flexWrap: 'wrap' },
+  statsRow: { flexDirection: 'row', gap: 32, marginTop: 36, paddingTop: 24, borderTopWidth: 1, borderTopColor: 'rgba(212,166,74,0.2)', flexWrap: 'wrap' },
   statItem: {},
   statVal: { color: GOLD, fontSize: 28, fontWeight: '900' },
   statLbl: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 2 },

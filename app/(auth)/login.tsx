@@ -8,14 +8,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, apiError } from '../../src/services/api';
+import { takeAfterLogin } from '../../src/utils/afterLogin';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 import Input from '../../src/components/ui/Input';
 import Button from '../../src/components/ui/Button';
 import * as biometrics from '../../src/services/biometrics';
 import * as secureCredentials from '../../src/services/secureCredentials';
 
-const GOLD = '#C9922A';
+const GOLD = '#D4A64A';
 
 export default function Login() {
   const router = useRouter();
@@ -88,7 +89,7 @@ export default function Login() {
         return;
       }
       await setSession(creds.token, creds.user as any);
-      router.replace('/(tabs)');
+      router.replace(((await takeAfterLogin()) || '/(tabs)') as any);
     } finally {
       setBioLoading(false);
     }
@@ -123,7 +124,7 @@ export default function Login() {
       setFailedAttempts(0);
       setCooldownUntil(0);
       await setSession(data.token, data.user);
-      router.replace('/(tabs)');
+      router.replace(((await takeAfterLogin()) || '/(tabs)') as any);
     } catch (e) {
       const msg = apiError(e);
       const isDbError = /database|unavailable|server|starting/i.test(msg);
@@ -220,6 +221,12 @@ export default function Login() {
           </TouchableOpacity>
         </Link>
       </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 10, gap: 4 }}>
+        <Text style={{ color: '#6B7280', fontSize: 14 }}>Pujari / Archaka?</Text>
+        <TouchableOpacity testID="login-pujari-apply" onPress={() => router.push('/pujari-apply' as any)}>
+          <Text style={{ color: '#7A2424', fontSize: 14, fontWeight: '700' }}>Apply here</Text>
+        </TouchableOpacity>
+      </View>
       <TouchableOpacity style={{ alignSelf: 'center', marginTop: 10 }} onPress={() => router.push('/' as any)}>
         <Text style={{ color: '#9CA3AF', fontSize: 13 }}>← Back to homepage</Text>
       </TouchableOpacity>
@@ -247,7 +254,7 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
       >
         <LinearGradient
-          colors={['#C9922A', '#7A3020', '#3D1408', '#120805']}
+          colors={['#D4A64A', '#7A2424', '#5B1717', '#240808']}
           locations={[0, 0.35, 0.7, 1]}
           style={{ flex: 1, minHeight: '100vh', justifyContent: 'center', alignItems: 'center', padding: 20 } as any}
         >
@@ -255,7 +262,7 @@ export default function Login() {
           <Text style={{ position: 'absolute', fontSize: 180, color: 'rgba(255,255,255,0.06)', top: -20, right: -20, fontWeight: '900' } as any}>ॐ</Text>
 
           {/* Logo + brand */}
-          <Image source={require('../../assets/images/icon.png')} style={{ width: 64, height: 64, borderRadius: 16, marginBottom: 10, borderWidth: 2, borderColor: 'rgba(201,146,42,0.5)' }} />
+          <Image source={require('../../assets/images/icon.png')} style={{ width: 64, height: 64, borderRadius: 16, marginBottom: 10, borderWidth: 2, borderColor: 'rgba(212,166,74,0.5)' }} />
           <Text style={{ color: GOLD, fontSize: 18, fontWeight: '900', marginBottom: 2 }}>శ్రీ పూజా హోమం</Text>
           <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 10, letterSpacing: 3, marginBottom: 24 }}>SRI POOJA HOMAM</Text>
 
@@ -265,7 +272,7 @@ export default function Login() {
             borderRadius: 20, padding: 24,
             ...(Platform.OS === 'web' ? { boxShadow: '0 20px 60px rgba(0,0,0,0.4)' } : {}) as any,
           } as any}>
-            <Text style={[w.formTitle, { marginBottom: 4 }]}>Welcome back</Text>
+            <Text style={[w.formTitle, FD, { marginBottom: 4 }]}>Welcome back</Text>
             <Text style={[w.formSub, { marginBottom: 20 }]}>Sign in to your account</Text>
             {FormBody}
           </View>
@@ -282,7 +289,7 @@ export default function Login() {
         {/* ── LEFT: Brand panel ────────────────────────────────────────── */}
         <View style={w.brand}>
           <LinearGradient
-            colors={['#120805', '#3D1408', '#7A3020', '#C9922A']}
+            colors={['#240808', '#5B1717', '#7A2424', '#D4A64A']}
             locations={[0, 0.4, 0.75, 1]}
             start={[0, 0]} end={[1, 1]}
             style={StyleSheet.absoluteFill}
@@ -327,7 +334,7 @@ export default function Login() {
         <View style={w.panel}>
 
           <View style={w.formInner}>
-            <Text style={w.formTitle}>Welcome back</Text>
+            <Text style={[w.formTitle, FD]}>Welcome back</Text>
             <Text style={w.formSub}>Sign in to your account</Text>
             {FormBody}
           </View>
@@ -338,7 +345,7 @@ export default function Login() {
 
   // ── MOBILE layout ─────────────────────────────────────────────────────────
   return (
-    <LinearGradient colors={['#120805', '#3D1408', '#7A3020']} style={{ flex: 1 }}>
+    <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
@@ -352,7 +359,7 @@ export default function Login() {
             </View>
 
             <View style={m.card}>
-              <Text style={m.cardTitle}>Sign In</Text>
+              <Text style={[m.cardTitle, FD]}>Sign In</Text>
               <Text style={m.cardSub}>Enter your mobile number and password</Text>
 
               {loginError === '__waking__' ? (
@@ -434,6 +441,9 @@ export default function Login() {
               <Link href="/(auth)/register" asChild>
                 <Button testID="login-register-link" title="Create Account" variant="outline" size="lg" fullWidth />
               </Link>
+              <TouchableOpacity testID="login-pujari-apply-m" onPress={() => router.push('/pujari-apply' as any)} style={{ alignSelf: 'center', marginTop: 14 }}>
+                <Text style={{ color: '#7A2424', fontSize: 14, fontWeight: '700' }}>Pujari / Archaka? Apply here</Text>
+              </TouchableOpacity>
 
               <View style={m.legalRow}>
                 <TouchableOpacity onPress={() => router.push('/legal/privacy-policy' as any)}>
@@ -460,7 +470,7 @@ export default function Login() {
 const w = StyleSheet.create({
   root: {
     position: 'absolute' as any, top: 0, left: 0, right: 0, bottom: 0,
-    flexDirection: 'row' as any, backgroundColor: '#120805',
+    flexDirection: 'row' as any, backgroundColor: '#240808',
   } as any,
 
   // Left brand panel
@@ -479,11 +489,11 @@ const w = StyleSheet.create({
   },
   brandLogo: {
     width: 72, height: 72, borderRadius: 18, marginBottom: 20,
-    borderWidth: 2, borderColor: 'rgba(201,146,42,0.5)',
-    ...(Platform.OS === 'web' ? { boxShadow: '0 0 20px rgba(201,146,42,0.15)' } as any : {}),
+    borderWidth: 2, borderColor: 'rgba(212,166,74,0.5)',
+    ...(Platform.OS === 'web' ? { boxShadow: '0 0 20px rgba(212,166,74,0.15)' } as any : {}),
   } as any,
   brandTelugu: { color: GOLD, fontSize: 26, fontWeight: '900', letterSpacing: 0.4, marginBottom: 2 },
-  brandLatin: { color: 'rgba(201,146,42,0.45)', fontSize: 10, letterSpacing: 5, marginBottom: 22 },
+  brandLatin: { color: 'rgba(212,166,74,0.45)', fontSize: 10, letterSpacing: 5, marginBottom: 22 },
   brandHeading: { color: '#fff', fontSize: 30, fontWeight: '900', lineHeight: 40, marginBottom: 10, maxWidth: 300 },
   brandSub: { color: 'rgba(255,255,255,0.5)', fontSize: 14, lineHeight: 24, maxWidth: 320, marginBottom: 20 },
 
@@ -509,7 +519,7 @@ const w = StyleSheet.create({
   formInner: {
     paddingHorizontal: 48, paddingVertical: 52,
   },
-  formTitle: { color: '#0D1220', fontSize: 34, fontWeight: '900', marginBottom: 6 },
+  formTitle: { color: '#0D1220', fontSize: 34, fontWeight: '700', marginBottom: 6 },
   formSub: { color: '#6B7280', fontSize: 15, marginBottom: 32 },
 
   fieldLabel: { color: '#374151', fontSize: 14, fontWeight: '600', marginBottom: 8 },
@@ -548,7 +558,7 @@ const m = StyleSheet.create({
   brandSub: { fontSize: 13, color: 'rgba(255,255,255,0.6)', marginTop: 6, letterSpacing: 2, textTransform: 'uppercase' },
   card: {
     backgroundColor: '#fff', borderRadius: 24, padding: 24,
-    borderWidth: 1.5, borderColor: 'rgba(201,146,42,0.35)',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.35)',
   },
   cardTitle: { fontSize: 24, fontWeight: '800', color: '#0D1220' },
   cardSub: { fontSize: 14, color: '#6B7280', marginTop: 4, marginBottom: 20 },

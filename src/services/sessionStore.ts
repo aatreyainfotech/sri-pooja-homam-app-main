@@ -32,6 +32,11 @@ export async function setAuthToken(token: string): Promise<void> {
 }
 
 export async function clearAuthToken(): Promise<void> {
+  // SecureStore does not exist in the browser; on web the token lives only in AsyncStorage.
+  if (Platform.OS === 'web') {
+    await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
+    return;
+  }
   await Promise.all([
     SecureStore.deleteItemAsync(AUTH_TOKEN_KEY),
     AsyncStorage.removeItem(AUTH_TOKEN_KEY),

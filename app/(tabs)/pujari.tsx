@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, RefreshControl,
-  TouchableOpacity, Modal, Alert, ActivityIndicator,
+  TouchableOpacity, Modal, ActivityIndicator, TextInput,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, apiError } from '../../src/services/api';
 import { theme } from '../../src/constants/theme';
 import { useAuth } from '../../src/context/AuthContext';
+import { notify } from '../../src/utils/notify';
 
 export default function PujariDashboard() {
   const { user } = useAuth();
@@ -20,7 +21,9 @@ export default function PujariDashboard() {
   const [wallet, setWallet] = useState<{ balance: number; pending_payout: number; total_paid_out: number; transactions: any[] }>({ balance: 0, pending_payout: 0, total_paid_out: 0, transactions: [] });
   const [completing, setCompleting] = useState<any | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [startingLive, setStartingLive] = useState(false);
+  const [ytLink, setYtLink] = useState('');
+  const [sharingYt, setSharingYt] = useState(false);
+  const [startingJitsi, setStartingJitsi] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -38,17 +41,40 @@ export default function PujariDashboard() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
   const onRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
 
-  const startLive = async () => {
+  // Free live (Jitsi Meet): the server makes a private room for this booking and tells the devotee.
+  const startJitsi = async () => {
     if (!completing) return;
-    setStartingLive(true);
+    setStartingJitsi(true);
     try {
-      const { data: stream } = await api.post(`/pujari/start-live/${completing.id}`);
+      const { data: stream } = await api.post(`/pujari/start-live/${completing.id}`, { provider: 'jitsi' });
       setCompleting(null);
-      router.push(`/live-broadcast/${stream.id}` as any);
+      router.push(`/live-stream/${stream.id}` as any);
     } catch (e) {
-      Alert.alert('Cannot start live', apiError(e));
+      notify('Cannot start live', apiError(e));
     } finally {
-      setStartingLive(false);
+      setStartingJitsi(false);
+    }
+  };
+
+  // Free live: the pujari streams on YouTube (Unlisted) and pastes the link; only this devotee sees it in the app.
+  const shareYouTube = async () => {
+    if (!completing) return;
+    const link = ytLink.trim();
+    if (!/(youtube\.com|youtu\.be)\//i.test(link)) {
+      notify('Paste a YouTube link', 'Copy the link of your YouTube Live (for example https://youtu.be/XXXXXXXXXXX) and paste it here.');
+      return;
+    }
+    setSharingYt(true);
+    try {
+      const { data: stream } = await api.post(`/pujari/start-live/${completing.id}`, { youtube_url: link });
+      notify('\ud83d\udd34 Live shared', 'The devotee can now watch your YouTube Live in the app. After the pooja, press "Pooja Completed — Submit".');
+      setYtLink('');
+      router.push(`/live-stream/${stream.id}` as any);
+      setCompleting(null);
+    } catch (e) {
+      notify('Cannot share live', apiError(e));
+    } finally {
+      setSharingYt(false);
     }
   };
 
@@ -57,17 +83,17 @@ export default function PujariDashboard() {
     setSubmitting(true);
     try {
       const { data } = await api.post(`/bookings/${completing.id}/complete`, { video_url: '' });
-      Alert.alert('\ud83d\ude4f Pooja Completed!', `\u20b9${Number(data.credited || 0).toFixed(2)} has been credited to your wallet.`);
+      notify('\ud83d\ude4f Pooja Completed!', `\u20b9${Number(data.credited || 0).toFixed(2)} has been credited to your wallet.`);
       setCompleting(null);
       load();
     } catch (e) {
-      Alert.alert('Failed', apiError(e));
+      notify('Could not submit', apiError(e));
     } finally { setSubmitting(false); }
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <LinearGradient colors={['#2D1B19', '#630B0B', '#8B1515']} style={styles.header}>
+      <LinearGradient colors={['#2B0C0C', '#5B1717', '#7A2424']} style={styles.header}>
         <Text style={styles.headerTitle}>My Poojas & Homams</Text>
         <Text style={styles.headerSub}>Welcome, {user?.full_name}</Text>
       </LinearGradient>
@@ -209,22 +235,53 @@ export default function PujariDashboard() {
               </Text>
             </View>
 
-            {/* Go Live button */}
+            {/* Free: Jitsi Meet private room */}
             <TouchableOpacity
-              testID="complete-go-live-btn"
-              onPress={startLive}
-              disabled={startingLive}
-              style={[styles.mLiveBtn, startingLive && { opacity: 0.6 }]}
+              testID="jitsi-live-btn"
+              onPress={startJitsi}
+              disabled={startingJitsi}
+              style={[styles.mLiveBtn, startingJitsi && { opacity: 0.6 }]}
             >
-              {startingLive ? (
+              {startingJitsi ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <>
                   <Ionicons name="videocam" size={18} color="#fff" />
-                  <Text style={styles.mLiveBtnText}>Start Mobile Live Pooja</Text>
+                  <Text style={styles.mLiveBtnText}>Start Live Pooja</Text>
                 </>
               )}
             </TouchableOpacity>
+            <Text style={styles.ytHint}>Opens right here in Sri Pooja Homam. Allow camera and mic. Only this devotee can join. After the pooja, come back and press Submit.</Text>
+
+            {/* Free: YouTube Live link */}
+            <Text style={styles.ytLabel}>YouTube Live link (Unlisted)</Text>
+            <TextInput
+              testID="yt-live-input"
+              value={ytLink}
+              onChangeText={setYtLink}
+              placeholder="https://youtu.be/…"
+              placeholderTextColor="#9A8A80"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              style={styles.ytInput}
+            />
+            <TouchableOpacity
+              testID="yt-live-share-btn"
+              onPress={shareYouTube}
+              disabled={sharingYt}
+              style={[styles.mLiveBtn, sharingYt && { opacity: 0.6 }]}
+            >
+              {sharingYt ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Ionicons name="logo-youtube" size={18} color="#fff" />
+                  <Text style={styles.mLiveBtnText}>Share YouTube Live with Devotee</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
 
             <Text style={styles.mOrText}>— or —</Text>
 
@@ -309,6 +366,9 @@ const styles = StyleSheet.create({
   amtEarned: { fontSize: 13, fontWeight: '700', color: '#2E7D32' },
 
   walletCard: { borderRadius: 16, overflow: 'hidden', marginBottom: 14 },
+  ytHint: { fontSize: 11, color: '#7A6A60', textAlign: 'center', marginTop: 6 },
+  ytLabel: { fontSize: 12, fontWeight: '700', color: '#5B1717', marginTop: 14, marginBottom: 6 },
+  ytInput: { borderWidth: 1, borderColor: 'rgba(91,23,23,0.25)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#2B0C0C', backgroundColor: '#fff', marginBottom: 10 },
   completeBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: theme.colors.primary, paddingVertical: 11, borderRadius: 999, marginTop: 10,
@@ -336,7 +396,7 @@ const styles = StyleSheet.create({
   mSub: { fontSize: 13, color: theme.colors.textSecondary, textAlign: 'center' },
   mAmtBox: {
     backgroundColor: '#F3F0E8', borderRadius: 14, padding: 14,
-    alignItems: 'center', borderWidth: 1, borderColor: 'rgba(212,175,55,0.3)',
+    alignItems: 'center', borderWidth: 1, borderColor: 'rgba(212,166,74,0.3)',
   },
   mAmtLabel: { fontSize: 11, color: theme.colors.textMuted, fontWeight: '600', letterSpacing: 0.5 },
   mAmtValue: { fontSize: 26, fontWeight: '800', color: '#2E7D32', marginTop: 2 },

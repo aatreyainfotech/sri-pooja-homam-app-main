@@ -155,7 +155,7 @@ export default function LiveBroadcastScreen() {
           </View>
         ) : !isLive ? (
           <View style={styles.placeholder}>
-            <LinearGradient colors={['#8B1515', '#630B0B']} style={styles.bigIcon}>
+            <LinearGradient colors={['#7A2424', '#5B1717']} style={styles.bigIcon}>
               <Ionicons name="videocam" size={56} color="#fff" />
             </LinearGradient>
             <Text style={styles.placeholderTitle}>Ready to go live</Text>

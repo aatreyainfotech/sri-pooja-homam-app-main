@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, Image, Platform, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { useAuth } from '../src/context/AuthContext';
 import { theme } from '../src/constants/theme';
 
@@ -27,17 +28,21 @@ export default function Index() {
   }, [loading, user, isWebDesktop]);
 
   return (
-    <LinearGradient colors={['#8B1515', '#630B0B', '#2D1B19']} style={styles.container}>
-      <View style={styles.logoWrap} testID="splash-logo">
+    <LinearGradient colors={['#7A2424', '#5B1717', '#2B0C0C']} style={styles.container}>
+      <Animated.View entering={ZoomIn.duration(600).springify()} style={styles.logoWrap} testID="splash-logo">
         <Image
           source={require('../assets/images/icon.png')}
           style={styles.logo}
         />
-      </View>
-      <Text style={styles.brand}>శ్రీ పూజా హోమం</Text>
-      <Text style={styles.tagline}>Sri Pooja Homam</Text>
-      <Text style={styles.sub}>Divine devotion at your fingertips</Text>
-      <ActivityIndicator size="small" color={theme.colors.secondary} style={{ marginTop: 40 }} />
+      </Animated.View>
+      <Animated.View entering={FadeIn.delay(300).duration(500)}>
+        <Text style={styles.brand}>శ్రీ పూజా హోమం</Text>
+        <Text style={styles.tagline}>Sri Pooja Homam</Text>
+        <Text style={styles.sub}>Divine devotion at your fingertips</Text>
+      </Animated.View>
+      <Animated.View entering={FadeIn.delay(600)}>
+        <ActivityIndicator size="small" color={theme.colors.secondary} style={{ marginTop: 40 }} />
+      </Animated.View>
     </LinearGradient>
   );
 }

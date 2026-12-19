@@ -146,8 +146,8 @@ const styles = StyleSheet.create({
   },
   iconCircle: {
     width: 72, height: 72, borderRadius: 36,
-    backgroundColor: 'rgba(212,175,55,0.15)',
-    borderWidth: 1.5, borderColor: 'rgba(212,175,55,0.4)',
+    backgroundColor: 'rgba(212,166,74,0.15)',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.4)',
     alignItems: 'center', justifyContent: 'center',
     marginBottom: theme.spacing.lg,
   },

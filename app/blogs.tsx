@@ -1,14 +1,15 @@
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, useWindowDimensions,
 } from 'react-native';
+import { FD } from '../src/constants/theme';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebFooter from '../src/components/WebFooter';
 
-const GOLD = '#C9922A';
-const SAFFRON = '#8B3520';
+const GOLD = '#D4A64A';
+const SAFFRON = '#7A2424';
 const IS_WEB = Platform.OS === 'web';
 
 const CATEGORIES = [
@@ -24,42 +25,42 @@ const BLOGS = [
   {
     category: 'Temple Stories', title: 'The Divine Legend of Tirupati Balaji', date: 'June 10, 2025',
     excerpt: 'Discover the ancient mythology and spiritual significance of Sri Venkateswara — the most visited temple in the world.',
-    readTime: '5 min read', color: '#7A3020',
+    readTime: '5 min read', color: '#7A2424',
   },
   {
     category: 'Pilgrimage', title: 'Complete Guide to Char Dham Yatra 2025', date: 'May 28, 2025',
     excerpt: 'Everything you need to know about the Char Dham yatra — best time to visit, how to register, and what to carry.',
-    readTime: '8 min read', color: '#A67A1E',
+    readTime: '8 min read', color: '#B88A35',
   },
   {
     category: 'Spiritual', title: 'The Science Behind Vedic Homam Rituals', date: 'May 15, 2025',
     excerpt: 'Homams are not just rituals — modern science confirms the air-purifying and health benefits of sacred fire ceremonies.',
-    readTime: '6 min read', color: '#8B3520',
+    readTime: '6 min read', color: '#7A2424',
   },
   {
     category: 'Festivals', title: 'How to Celebrate Ganesh Chaturthi at Home', date: 'Apr 30, 2025',
     excerpt: 'A step-by-step guide to performing Ganesh puja at home with proper rituals, mantras, and prasad preparation.',
-    readTime: '7 min read', color: '#3D1408',
+    readTime: '7 min read', color: '#5B1717',
   },
   {
     category: 'Travel Tips', title: 'Varanasi on a Pilgrim Budget — 5 Days', date: 'Apr 18, 2025',
     excerpt: 'Explore the eternal city of Kashi without breaking the bank. Best ghats, dharamshalas, and hidden gems revealed.',
-    readTime: '6 min read', color: '#7A3020',
+    readTime: '6 min read', color: '#7A2424',
   },
   {
     category: 'Spiritual', title: 'Understanding the 12 Jyotirlingas of Lord Shiva', date: 'Apr 5, 2025',
     excerpt: 'The 12 Jyotirlingas are the most sacred abodes of Lord Shiva. Learn the stories and significance of each one.',
-    readTime: '9 min read', color: '#8B3520',
+    readTime: '9 min read', color: '#7A2424',
   },
   {
     category: 'Temple Stories', title: 'Shirdi Sai Baba — The Saint Who Transcended Religion', date: 'Mar 22, 2025',
     excerpt: 'How a simple fakir from Shirdi became the most beloved saint worshipped by millions across all religions.',
-    readTime: '5 min read', color: '#A67A1E',
+    readTime: '5 min read', color: '#B88A35',
   },
   {
     category: 'Travel Tips', title: 'Sabarimala Yatra — Preparation and Protocol', date: 'Mar 10, 2025',
     excerpt: 'The 41-day Mandala Deeksham, the Irumudi, and what to expect on the Sabarimala pilgrimage to Lord Ayyappa.',
-    readTime: '8 min read', color: '#3D1408',
+    readTime: '8 min read', color: '#5B1717',
   },
 ];
 
@@ -71,14 +72,14 @@ export default function BlogsPage() {
   if (IS_WEB) {
     return (
       <View style={{ flex: 1, backgroundColor: '#FFF8E7', ...(Platform.OS === 'web' ? { overflowY: 'auto' } as any : {}) }}>
-        <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={s.hero}>
+        <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={s.hero}>
           <Text style={s.heroOm}>ॐ</Text>
           <View style={{ maxWidth: innerW, alignSelf: 'center', width: '100%', paddingHorizontal: 24 }}>
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
               <Ionicons name="chevron-back" size={18} color="rgba(255,255,255,0.7)" />
               <Text style={s.backText}>Back</Text>
             </TouchableOpacity>
-            <Text style={s.heroTitle}>Spiritual Blogs</Text>
+            <Text style={[s.heroTitle, FD]}>Spiritual Blogs</Text>
             <Text style={s.heroSub}>Temple stories, pilgrimage guides, festival wisdom & spiritual insights</Text>
           </View>
         </LinearGradient>
@@ -160,7 +161,7 @@ export default function BlogsPage() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#FFF8E7' }} edges={['top']}>
-      <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={{ paddingBottom: 20 }}>
+      <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={{ paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8 }}>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="chevron-back" size={26} color="#fff" />
@@ -191,9 +192,9 @@ export default function BlogsPage() {
 
 const s = StyleSheet.create({
   hero: { paddingVertical: 56, paddingHorizontal: 24, overflow: 'hidden' },
-  heroOm: { position: 'absolute', right: -10, top: -20, fontSize: 240, color: 'rgba(212,175,55,0.06)', fontWeight: '400' } as any,
+  heroOm: { position: 'absolute', right: -10, top: -20, fontSize: 240, color: 'rgba(212,166,74,0.06)', fontWeight: '400' } as any,
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 20, alignSelf: 'flex-start' },
   backText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  heroTitle: { color: '#fff', fontSize: 48, fontWeight: '900', lineHeight: 56 },
+  heroTitle: { color: '#fff', fontSize: 48, fontWeight: '700', lineHeight: 56 },
   heroSub: { color: 'rgba(255,255,255,0.7)', fontSize: 17, marginTop: 10, maxWidth: 540, lineHeight: 27 },
 });

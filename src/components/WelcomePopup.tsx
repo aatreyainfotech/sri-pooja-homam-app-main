@@ -1,24 +1,30 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
-  Modal, View, Text, TouchableOpacity, StyleSheet, Platform, ScrollView, Image,
+  Modal, View, Text, TouchableOpacity, StyleSheet, Platform, Image, useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
+import { setAfterLogin } from '../utils/afterLogin';
 import { useAuth } from '../context/AuthContext';
 import { matchesAudience } from '../constants/audiences';
+import { palette, fonts, FD, FT } from '../constants/theme';
 
-const SAFFRON = '#8B3520';
-const GOLD    = '#C9922A';
-const DARK    = '#4A2C2A';
+const IS_WEB = Platform.OS === 'web';
 
-const FEATURES = [
-  { icon: 'flower-outline',           text: 'Book Poojas & Homams with verified Vedic pujaris' },
-  { icon: 'videocam-outline',         text: 'Watch Live Darshan from temples across India' },
-  { icon: 'home-outline',             text: 'Invite a pujari to your home for auspicious events' },
-  { icon: 'bed-outline',              text: 'Book accommodation near temples — hotels, dharamshalas & more!' },
-  { icon: 'shield-checkmark-outline', text: '100% verified pujaris • Secure payments • 24/7 support' },
+// Show the welcome card once per visit: every new browser session on the website,
+// every app launch in the app (never twice in the same visit).
+const SEEN_KEY = 'sph_welcome_seen_at';
+const SESSION_KEY = 'sph_welcome_session';
+let shownThisLaunch = false;
+
+const BENEFITS = [
+  { icon: 'flower-outline', text: 'Book poojas & homams with verified Vedic pujaris' },
+  { icon: 'videocam-outline', text: 'Watch live darshan from temples across India' },
+  { icon: 'bed-outline', text: 'Stay near temples — hotels & dharamshalas' },
+  { icon: 'shield-checkmark-outline', text: 'Secure Razorpay payments & 24/7 support' },
 ];
 
 type PopupConfig = {
@@ -41,18 +47,42 @@ const DEFAULTS: PopupConfig = {
   popupCtaRoute: '/(auth)/register',
 };
 
+function sessionSeen(): boolean {
+  if (!IS_WEB) return shownThisLaunch;
+  try { return window.sessionStorage.getItem(SESSION_KEY) === '1'; } catch { return false; }
+}
+function markSession() {
+  shownThisLaunch = true;
+  if (!IS_WEB) return;
+  try { window.sessionStorage.setItem(SESSION_KEY, '1'); } catch {}
+}
+
 export default function WelcomePopup() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
+  const { width } = useWindowDimensions();
   const [visible, setVisible] = useState(false);
-  const [config, setConfig] = useState<PopupConfig>(DEFAULTS);
+  const [config, setConfig] = useState<PopupConfig | null>(null);
+  const [due, setDue] = useState(false);
+  const [imgRatio, setImgRatio] = useState(16 / 9);
+  const [imgFailed, setImgFailed] = useState(false);
 
+  // Decide whether this device is due to see the card.
   useEffect(() => {
     (async () => {
+      if (sessionSeen()) return;
+      setDue(true);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!due) return;
+    (async () => {
+      let next = DEFAULTS;
       try {
         const { data } = await api.get('/platform-settings');
         if (data && typeof data === 'object') {
-          setConfig({
+          next = {
             popupEnabled: data.popupEnabled ?? DEFAULTS.popupEnabled,
             popupAudience: data.popupAudience || DEFAULTS.popupAudience,
             popupTitle: data.popupTitle || DEFAULTS.popupTitle,
@@ -60,181 +90,195 @@ export default function WelcomePopup() {
             popupImage: data.popupImage || DEFAULTS.popupImage,
             popupCtaLabel: data.popupCtaLabel || DEFAULTS.popupCtaLabel,
             popupCtaRoute: data.popupCtaRoute || DEFAULTS.popupCtaRoute,
-          });
+          };
         }
       } catch {
-        // Keep defaults on failure — popup still works without the CMS.
+        // Keep defaults: the card still works without the CMS.
       }
+      setConfig(next);
     })();
-  }, []);
+  }, [due]);
 
   useEffect(() => {
-    if (authLoading) return; // wait for the session to resolve before audience-gating
+    if (!due || !config || authLoading) return;
     if (!config.popupEnabled) return;
     if (!matchesAudience(config.popupAudience, user?.role ?? null)) return;
-    const t = setTimeout(() => setVisible(true), 1800);
+    const t = setTimeout(() => setVisible(true), 2200);
     return () => clearTimeout(t);
-  }, [authLoading, user?.role, config]);
+  }, [due, config, authLoading, user?.role]);
 
-  const close = () => {
+  const close = useCallback(() => {
     setVisible(false);
-  };
+    setDue(false);
+    markSession();
+    AsyncStorage.setItem(SEEN_KEY, String(Date.now())).catch(() => {});
+  }, []);
 
-  if (!visible) return null;
+  // Esc closes the card on web.
+  useEffect(() => {
+    if (!IS_WEB || !visible) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible, close]);
+
+  // Photo from Super Admin → Settings: shown whole at the top, in its own shape
+  useEffect(() => {
+    const u = config?.popupImage;
+    if (!u) return;
+    Image.getSize(u, (w, h) => { if (w > 0 && h > 0) setImgRatio(Math.min(3, Math.max(0.8, w / h))); }, () => setImgFailed(true));
+  }, [config?.popupImage]);
+
+  if (!visible || !config) return null;
+  const hasPhoto = !!config.popupImage && !imgFailed;
+
+  // A signed-in devotee does not need "Register Free".
+  const isRegisterCta = /register/i.test(config.popupCtaRoute);
+  const ctaLabel = user && isRegisterCta ? 'Book a Pooja' : config.popupCtaLabel;
+  const ctaRoute = user && isRegisterCta ? '/(tabs)/temples' : config.popupCtaRoute;
+  const narrow = width < 420;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
       <View style={s.overlay}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={close} activeOpacity={1} />
-        <View style={s.card}>
-          {/* Header */}
-          <LinearGradient colors={['#3D1408', '#7A3020', '#8B3520', '#C9922A']} style={s.header}>
-            <Text style={s.om}>ॐ</Text>
-            <TouchableOpacity style={s.closeBtn} onPress={close}>
-              <Ionicons name="close" size={20} color="rgba(255,255,255,0.85)" />
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={close} activeOpacity={1} accessibilityLabel="Close welcome message" />
+        <View
+          style={[s.card, narrow && { borderRadius: 20 }]}
+          {...(IS_WEB ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Welcome to Sri Pooja Homam' } as any : {})}
+        >
+          {hasPhoto ? (
+            <View style={[s.photoHead, { aspectRatio: imgRatio }]}>
+              <Image source={{ uri: config.popupImage }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setImgFailed(true)} accessibilityLabel={config.popupTitle} />
+              <View style={s.goldRule} />
+            <TouchableOpacity
+              style={[s.closeBtn, s.closeOnPhoto]}
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              testID="welcome-close"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close" size={20} color="#fff" />
             </TouchableOpacity>
-            <View style={s.headerBadge}>
-              <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#4CAF50' }} />
-              <Text style={s.headerBadgeTxt}>LIVE POOJAS AVAILABLE</Text>
             </View>
-            <Text style={s.headerTitle}>{config.popupTitle}</Text>
-            <Text style={s.headerTelugu}>శ్రీ పూజా హోమం</Text>
-            <Text style={s.headerSub}>{config.popupSubtitle}</Text>
+          ) : (
+          <LinearGradient
+            colors={[palette.deepMaroon, palette.royalMaroon, '#8E2B2B']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={s.header}
+          >
+            <View style={s.goldRule} />
+            <TouchableOpacity
+              style={s.closeBtn}
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              testID="welcome-close"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+            <View style={s.emblem}>
+              <Text style={s.emblemOm}>ॐ</Text>
+            </View>
+            <Text style={[s.title, FD]} numberOfLines={2}>{config.popupTitle}</Text>
+            <Text style={[s.telugu, FT]}>శ్రీ పూజా హోమం</Text>
+            <Text style={s.sub} numberOfLines={2}>{config.popupSubtitle}</Text>
           </LinearGradient>
+          )}
 
-          {/* Body */}
-          <ScrollView style={s.body} showsVerticalScrollIndicator={false}>
-            {!!config.popupImage && (
-              <Image source={{ uri: config.popupImage }} style={s.promoImage} resizeMode="cover" />
-            )}
-
-            <Text style={s.bodyTitle}>🙏 Why Choose Us?</Text>
-
-            {FEATURES.map((f, i) => (
-              <View key={i} style={s.feature}>
-                <View style={s.featIcon}>
-                  <Ionicons name={f.icon as any} size={18} color={SAFFRON} />
+          <View style={s.body}>
+            {BENEFITS.map((b) => (
+              <View key={b.text} style={s.benefit}>
+                <View style={s.benefitIcon}>
+                  <Ionicons name={b.icon as any} size={16} color={palette.royalMaroon} />
                 </View>
-                <Text style={s.featText}>{f.text}</Text>
+                <Text style={s.benefitText}>{b.text}</Text>
               </View>
             ))}
 
-            {/* Trust row */}
-            <View style={s.trustRow}>
-              {[
-                { icon: 'shield-checkmark', color: '#4CAF50', label: 'SSL Secured' },
-                { icon: 'ribbon',           color: GOLD,      label: 'ISO 27001' },
-                { icon: 'card',             color: '#528FF0', label: 'Razorpay' },
-                { icon: 'globe',            color: SAFFRON,   label: 'Digital India' },
-              ].map((b) => (
-                <View key={b.label} style={s.trustBadge}>
-                  <Ionicons name={b.icon as any} size={16} color={b.color} />
-                  <Text style={s.trustLabel}>{b.label}</Text>
-                </View>
-              ))}
-            </View>
-
-            {/* CTAs */}
-            <View style={s.btns}>
+            <View style={[s.btns, narrow && { flexDirection: 'column' }]}>
               <TouchableOpacity
-                style={s.btn1}
-                onPress={() => { close(); router.push(config.popupCtaRoute as any); }}
+                style={[s.btnPrimary, !narrow && { flex: 1.4 }]}
+                onPress={() => { close(); if (/register|login/i.test(ctaRoute)) setAfterLogin('/temples'); router.push(ctaRoute as any); }}
+                accessibilityRole="button"
               >
-                <Ionicons name="person-add" size={16} color="#fff" />
-                <Text style={s.btn1Text}>{config.popupCtaLabel}</Text>
+                <Ionicons name={user && isRegisterCta ? 'flower-outline' : 'person-add-outline'} size={16} color="#fff" />
+                <Text style={s.btnPrimaryText}>{ctaLabel}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={s.btn2}
+                style={[s.btnGhost, !narrow && { flex: 1 }]}
                 onPress={() => { close(); router.push('/(tabs)/live' as any); }}
+                accessibilityRole="button"
               >
-                <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#E53935' }} />
-                <Text style={s.btn2Text}>Watch Live</Text>
+                <View style={s.liveDot} />
+                <Text style={s.btnGhostText}>Watch Live</Text>
               </TouchableOpacity>
             </View>
-
-            <TouchableOpacity onPress={close} style={s.skipBtn}>
-              <Text style={s.skipTxt}>Skip for now</Text>
-            </TouchableOpacity>
-          </ScrollView>
+          </View>
         </View>
       </View>
     </Modal>
   );
 }
 
-const IS_WEB = Platform.OS === 'web';
-
 const s = StyleSheet.create({
   overlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.65)',
-    alignItems: 'center', justifyContent: 'center', padding: 20,
+    flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16,
+    backgroundColor: 'rgba(36,8,8,0.62)',
+    ...(IS_WEB ? { backdropFilter: 'blur(3px)' } as any : {}),
   },
   card: {
-    width: '100%', maxWidth: IS_WEB ? 480 : 360,
-    borderRadius: 24, overflow: 'hidden', backgroundColor: '#fff',
-    ...(IS_WEB ? { boxShadow: '0 24px 80px rgba(0,0,0,0.5)' } as any : {
-      shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 24, elevation: 24,
+    width: '100%', maxWidth: 420, borderRadius: 22, overflow: 'hidden', backgroundColor: palette.ivory,
+    borderWidth: 1, borderColor: 'rgba(212,166,74,0.45)',
+    ...(IS_WEB ? { boxShadow: '0 30px 80px rgba(36,8,8,0.45)' } as any : {
+      shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 24, elevation: 20,
     }),
   },
-  header: {
-    paddingTop: IS_WEB ? 36 : 28, paddingBottom: 28,
-    paddingHorizontal: 28, alignItems: 'center', position: 'relative', overflow: 'hidden',
-  },
-  om: {
-    position: 'absolute', fontSize: 120, color: 'rgba(255,255,255,0.07)',
-    fontWeight: '400', top: -10,
+  header: { paddingTop: 22, paddingBottom: 18, paddingHorizontal: 24, alignItems: 'center' },
+  goldRule: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, height: 3,
+    ...(IS_WEB ? { backgroundImage: 'linear-gradient(90deg, transparent, #D4A64A, #E6A23C, #D4A64A, transparent)' } as any : { backgroundColor: '#D4A64A' }),
   },
   closeBtn: {
-    position: 'absolute', top: 14, right: 14,
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', top: 12, right: 12, width: 34, height: 34, borderRadius: 17, zIndex: 2,
+    backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',
+    alignItems: 'center', justifyContent: 'center',
+    ...(IS_WEB ? { cursor: 'pointer' } as any : {}),
   },
-  headerBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.15)', paddingHorizontal: 12, paddingVertical: 4,
-    borderRadius: 999, marginBottom: 12,
+  emblem: {
+    width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(212,166,74,0.16)', borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.7)', marginBottom: 10,
   },
-  headerBadgeTxt: { color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 1.5 },
-  headerTitle: { color: '#fff', fontSize: IS_WEB ? 28 : 24, fontWeight: '900', letterSpacing: 0.5, textAlign: 'center' },
-  headerTelugu: { color: 'rgba(255,255,255,0.8)', fontSize: IS_WEB ? 16 : 14, fontWeight: '700', marginTop: 4 },
-  headerSub: { color: 'rgba(255,255,255,0.65)', fontSize: 12, marginTop: 6, textAlign: 'center' },
+  emblemOm: { color: '#F3D38B', fontSize: 26, lineHeight: 32 },
+  title: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center', fontFamily: fonts.display },
+  telugu: { color: '#F3D38B', fontSize: 14, marginTop: 2, fontFamily: fonts.telugu, fontWeight: '700' },
+  sub: { color: 'rgba(255,255,255,0.78)', fontSize: 12.5, marginTop: 6, textAlign: 'center', lineHeight: 18 },
 
-  promoImage: { width: '100%', height: 160, borderRadius: 16, marginBottom: 16, backgroundColor: '#F5E8E0' },
-
-  body: { padding: 22, maxHeight: IS_WEB ? 420 : 340 },
-  bodyTitle: { fontSize: IS_WEB ? 17 : 15, fontWeight: '800', color: DARK, marginBottom: 14 },
-
-  feature: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
-  featIcon: {
-    width: 36, height: 36, borderRadius: 10,
-    backgroundColor: 'rgba(230,126,34,0.1)', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 18 },
+  photoHead: { width: '100%', backgroundColor: palette.deepMaroon, overflow: 'hidden' },
+  closeOnPhoto: { backgroundColor: 'rgba(0,0,0,0.45)', borderColor: 'rgba(255,255,255,0.6)' },
+  promo: { width: '100%', height: 130, borderRadius: 14, marginBottom: 12, backgroundColor: '#F3E6D3' },
+  benefit: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  benefitIcon: {
+    width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(212,166,74,0.16)', flexShrink: 0,
   },
-  featText: { flex: 1, fontSize: 13, color: '#5A5A5A', lineHeight: 20, paddingTop: 8 },
+  benefitText: { flex: 1, color: '#4A2C2A', fontSize: 13.5, lineHeight: 19 },
 
-  trustRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4, marginBottom: 18 },
-  trustBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#FFF8E7', paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(230,126,34,0.2)',
+  btns: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  btnPrimary: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingVertical: 13, borderRadius: 12, backgroundColor: palette.royalMaroon,
+    ...(IS_WEB ? { boxShadow: '0 6px 18px rgba(122,36,36,0.35)', cursor: 'pointer' } as any : {}),
   },
-  trustLabel: { fontSize: 10, fontWeight: '700', color: DARK },
-
-  btns: { flexDirection: 'row', gap: 10, marginBottom: 10 },
-  btn1: {
-    flex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    paddingVertical: 14, borderRadius: 14,
-    ...(IS_WEB ? {
-      backgroundImage: 'linear-gradient(135deg, #C9922A 0%, #7A3020 100%)',
-      boxShadow: '0 4px 16px rgba(122,48,32,0.4)',
-    } as any : { backgroundColor: '#7A3020' }),
+  btnPrimaryText: { color: '#fff', fontWeight: '800', fontSize: 14.5 },
+  btnGhost: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingVertical: 13, borderRadius: 12, backgroundColor: '#fff',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.6)',
+    ...(IS_WEB ? { cursor: 'pointer' } as any : {}),
   },
-  btn1Text: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  btn2: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    paddingVertical: 14, borderRadius: 14,
-    backgroundColor: '#FFF8E7', borderWidth: 1.5, borderColor: 'rgba(230,126,34,0.3)',
-  },
-  btn2Text: { color: DARK, fontWeight: '700', fontSize: 14 },
-  skipBtn: { alignItems: 'center', paddingVertical: 8 },
-  skipTxt: { color: 'rgba(90,90,90,0.5)', fontSize: 12 },
+  btnGhostText: { color: palette.royalMaroon, fontWeight: '700', fontSize: 14 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E53935' },
 });

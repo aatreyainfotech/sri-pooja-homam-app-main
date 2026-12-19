@@ -8,19 +8,44 @@ import { useSafeBack } from '../../src/hooks/useSafeBack';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, apiError } from '../../src/services/api';
+import { setAfterLogin } from '../../src/utils/afterLogin';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 import RazorpayCheckout from '../../src/components/RazorpayCheckout';
 import ScreenHeader from '../../src/components/ui/ScreenHeader';
 import ResponsiveContainer from '../../src/components/ui/ResponsiveContainer';
 import Surface from '../../src/components/ui/Surface';
 import Button from '../../src/components/ui/Button';
 import { useScreenCaptureProtection, useScreenshotWarning } from '../../src/hooks/useScreenCaptureProtection';
+import { PageHero, Tag, useBp, IS_WEB, C, shadow } from '../../src/components/web/ds';
+
+function parseAdminSlots(value: string | null | undefined): string[] {
+  if (!value) return [];
+  const out: string[] = [];
+  for (const part of String(value).split(/[,\n]/)) {
+    const token = part.trim();
+    const m = token.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) continue;
+    const h = Number(m[1]);
+    const mm = Number(m[2]);
+    if (h < 0 || h > 23 || mm < 0 || mm > 59) continue;
+    const hh = String(h).padStart(2, '0');
+    const mm2 = String(mm).padStart(2, '0');
+    const label = new Date(`2000-01-01T${hh}:${mm2}:00`).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+    if (!out.includes(label)) out.push(label);
+  }
+  return out;
+}
 
 export default function BookPooja() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, booking: resumeId } = useLocalSearchParams<{ id: string; booking?: string }>();
   const router = useRouter();
   const safeBack = useSafeBack();
+  const { W: bpW } = useBp();
   const { user } = useAuth();
   const [pooja, setPooja] = useState<any>(null);
   const [step, setStep] = useState<'details' | 'payment' | 'success'>('details');
@@ -30,6 +55,27 @@ export default function BookPooja() {
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [showRazorpay, setShowRazorpay] = useState(false);
+  // Razorpay Key ID comes from the server, so changing keys there needs no new app/site build.
+  const [rzpKey, setRzpKey] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
+  const loadRzpKey = async (): Promise<string> => {
+    try {
+      const { data } = await api.get('/payments/config');
+      if (data?.razorpay_key_id) { setRzpKey(data.razorpay_key_id); return data.razorpay_key_id; }
+    } catch {}
+    return rzpKey;
+  };
+  useEffect(() => { loadRzpKey(); }, []);
+
+  // "Pay Now" from My Bookings: open the payment step of that unpaid booking
+  useEffect(() => {
+    if (!resumeId || !user) return;
+    api.get('/bookings/mine').then(({ data }) => {
+      const b = (Array.isArray(data) ? data : []).find((x: any) => x.id === resumeId);
+      if (!b) return;
+      setBooking(b);
+      setStep(b.payment_status === 'paid' ? 'success' : 'payment');
+    }).catch(() => {});
+  }, [resumeId, user]);
   const [form, setForm] = useState({
     devotee_name: user?.full_name || '',
     gotra: '',
@@ -50,6 +96,8 @@ export default function BookPooja() {
     const to = new Date(toRaw);
     from.setHours(0, 0, 0, 0);
     to.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (from < today) from.setTime(today.getTime()); // past days are never offered
     if (from > to) return [];
 
     const days: Date[] = [];
@@ -61,10 +109,13 @@ export default function BookPooja() {
     return days;
   }, [pooja]);
 
-  const timeSlots = [
-    '5:00 AM', '6:00 AM', '7:00 AM', '8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM',
-    '12:00 PM', '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM', '6:00 PM', '7:00 PM', '8:00 PM',
-  ];
+  // Fixed pooja date already gone (temple date + time is before now) → not bookable.
+  const fixedPassed = !!pooja?.scheduled_at && new Date(pooja.scheduled_at).getTime() < Date.now();
+
+  const timeSlots = useMemo(() => {
+    const fromAdmin = parseAdminSlots(pooja?.booking_time_slots);
+    return fromAdmin;
+  }, [pooja?.booking_time_slots]);
 
   useEffect(() => {
     (async () => {
@@ -97,7 +148,20 @@ export default function BookPooja() {
     return `${y}-${m}-${d}T${hh}:${mm}:00`;
   };
 
+  const askSignIn = () => {
+    setAfterLogin(`/book-pooja/${id}`);
+    Alert.alert('Sign in to book', 'Please sign in or register (free) to book this pooja. You will come straight back here.', [
+      { text: 'Register', onPress: () => router.push('/(auth)/register' as any) },
+      { text: 'Sign In', onPress: () => router.push('/(auth)/login' as any) },
+    ]);
+  };
+
   const createBooking = async () => {
+    if (fixedPassed) {
+      Alert.alert('Date over', 'The date for this pooja is over. A new date will be announced soon.');
+      return;
+    }
+    if (!user) { askSignIn(); return; }
     if (!form.devotee_name.trim()) {
       Alert.alert('Required', 'Please enter devotee name');
       return;
@@ -120,6 +184,14 @@ export default function BookPooja() {
         Alert.alert('Required', 'Please select a time slot for the pooja');
         return;
       }
+      if (timeSlots.length === 0) {
+        Alert.alert('Not released', 'Super Admin has not released booking time slots for this pooja yet.');
+        return;
+      }
+      if (timeSlots.length > 0 && !timeSlots.includes(selectedTime)) {
+        Alert.alert('Invalid time', 'Please choose only from released time slots.');
+        return;
+      }
     }
     setLoading(true);
     try {
@@ -135,7 +207,12 @@ export default function BookPooja() {
     }
   };
 
-  const payNow = () => {
+  const payNow = async () => {
+    const key = rzpKey || (await loadRzpKey());
+    if (!key) {
+      Alert.alert('Payment not available', 'Online payment is not available right now. Please try again in a few minutes.');
+      return;
+    }
     setShowRazorpay(true);
   };
 
@@ -166,36 +243,101 @@ export default function BookPooja() {
   if (!pooja) {
     return <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /></View>;
   }
+  const wide = IS_WEB && bpW >= 1024;
 
   const fixedScheduledAt: string | null = pooja.scheduled_at || null;
+  const stepIdx = step === 'details' ? 0 : step === 'payment' ? 1 : 2;
+  const stepTitle = step === 'details' ? 'Book Pooja' : step === 'payment' ? 'Payment' : 'Confirmed';
+  const poojaDesc = pooja.description && String(pooja.description) !== 'None' ? String(pooja.description) : '';
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScreenHeader
-        title={step === 'details' ? 'Book Pooja' : step === 'payment' ? 'Payment' : 'Confirmed'}
-        onBack={() => safeBack('/(tabs)')}
-      />
+      {!IS_WEB && (
+        <ScreenHeader title={stepTitle} onBack={() => safeBack('/(tabs)')} />
+      )}
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
-        <ResponsiveContainer maxWidth={640}>
-          {/* Pooja summary card */}
-          <View style={styles.summaryCard}>
-            <Image source={{ uri: pooja.image }} style={styles.summaryImg} />
-            <View style={{ flex: 1, marginLeft: 12 }}>
+        <ScrollView contentContainerStyle={IS_WEB ? undefined : { padding: wide ? 32 : 16, paddingBottom: 48, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
+        {IS_WEB && <PageHero
+          compact
+          eyebrow={`${pooja.type === 'homam' ? 'Homam' : 'Pooja'} booking`}
+          title={stepTitle}
+          sub={step === 'details' ? 'Choose your slot and add the devotee details for the sankalpam.' : step === 'payment' ? 'Review the amount and pay securely with Razorpay.' : 'Your booking is confirmed. May the blessings be with you.'}
+          onBack={() => safeBack('/(tabs)')}
+        />}
+        <WebPad web={IS_WEB} style={{ padding: wide ? 32 : 16, paddingBottom: 48, alignItems: 'center' }}>
+        <ResponsiveContainer maxWidth={wide ? 1120 : 640}>
+          {/* Progress: details → payment → confirmed */}
+          <View style={styles.stepper}>
+            {['Details', 'Payment', 'Confirmed'].map((label, i) => (
+              <View key={label} style={styles.stepItem}>
+                <View style={[styles.stepDot, i <= stepIdx && styles.stepDotOn]}>
+                  {i < stepIdx
+                    ? <Ionicons name="checkmark" size={14} color="#fff" />
+                    : <Text style={[styles.stepDotText, i <= stepIdx && { color: '#fff' }]}>{i + 1}</Text>}
+                </View>
+                {(bpW >= 480 || i === stepIdx) && <Text style={[styles.stepLabel, i <= stepIdx && styles.stepLabelOn]}>{label}</Text>}
+                {i < 2 && <View style={[styles.stepLine, bpW < 480 && { width: 22, marginHorizontal: 6 }, i < stepIdx && { backgroundColor: theme.colors.primary }]} />}
+              </View>
+            ))}
+          </View>
+
+          <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 28 : 0, alignItems: wide ? 'flex-start' : 'stretch' }}>
+          {wide ? (
+            <View style={[styles.sidePanel, shadow(2), IS_WEB ? ({ position: 'sticky', top: 16 } as any) : null]}>
+              <View style={styles.sideImgWrap}>
+                {!!pooja.image && <Image source={{ uri: pooja.image }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+              </View>
+              <View style={{ padding: 22 }}>
+                <Tag text={pooja.type === 'homam' ? 'Homam' : 'Pooja'} />
+                <Text style={[styles.sideName, FD]}>{pooja.name}</Text>
+                {!!poojaDesc && <Text style={styles.sideDesc} numberOfLines={5}>{poojaDesc}</Text>}
+                <View style={styles.sideMetaRow}>
+                  {!!pooja.duration && (
+                    <View style={styles.sideMeta}><Ionicons name="time-outline" size={15} color={C.royal} /><Text style={styles.sideMetaText}>{pooja.duration}</Text></View>
+                  )}
+                  <View style={styles.sideMeta}><Ionicons name="shield-checkmark-outline" size={15} color={C.royal} /><Text style={styles.sideMetaText}>Verified pujari</Text></View>
+                </View>
+                <View style={styles.sidePriceRow}>
+                  <Text style={styles.sidePriceLabel}>Seva amount</Text>
+                  <Text style={styles.sidePrice}>₹{pooja.price.toFixed(0)}</Text>
+                </View>
+                <View style={styles.sideSecure}>
+                  <Ionicons name="lock-closed" size={14} color="#2E7D32" />
+                  <Text style={styles.sideSecureText}>Secure payment by Razorpay · UPI, cards, net banking</Text>
+                </View>
+              </View>
+            </View>
+          ) : (
+          <View style={[styles.summaryCard, { flexDirection: 'column', alignItems: 'stretch' }]}>
+            {!!pooja.image && <Image source={{ uri: pooja.image }} style={styles.summaryBanner} resizeMode="cover" />}
+            <View style={{ marginTop: pooja.image ? 12 : 0 }}>
               <Text style={styles.summaryType}>{pooja.type.toUpperCase()}</Text>
-              <Text style={styles.summaryName}>{pooja.name}</Text>
+              <Text style={[styles.summaryName, FD]}>{pooja.name}</Text>
               <Text style={styles.summaryDur}>⏱ {pooja.duration}</Text>
               <Text style={styles.summaryPrice}>₹{pooja.price.toFixed(0)}</Text>
             </View>
           </View>
+          )}
+
+          <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
 
           {step === 'details' && (
             <>
               <Surface elevation="sm" padding="md" radius="lg" style={{ marginBottom: theme.spacing.lg }}>
                 <Text style={styles.formTitle}>Schedule Pooja</Text>
 
-                {fixedScheduledAt ? (
+                {fixedScheduledAt && fixedPassed ? (
+                  <View testID="book-date-over" style={styles.dateOverCard}>
+                    <Ionicons name="calendar-clear-outline" size={22} color="#8A5A00" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.dateOverTitle}>Booking closed for now</Text>
+                      <Text style={styles.dateOverText}>
+                        The last date for this pooja is over. A new date will be announced soon.
+                      </Text>
+                    </View>
+                  </View>
+                ) : fixedScheduledAt ? (
                   <>
                     <Text style={styles.formSub}>This pooja is performed at a fixed date and time set by the temple</Text>
                     <View style={styles.fixedScheduleCard}>
@@ -217,7 +359,7 @@ export default function BookPooja() {
                   <>
                     <Text style={styles.formSub}>
                       {dateOptions.length > 0
-                        ? 'Choose the date and time for your pooja'
+                        ? 'Choose from admin released date and time slots'
                         : 'No dates released by Super Admin yet for this pooja'}
                     </Text>
 
@@ -254,20 +396,24 @@ export default function BookPooja() {
 
                     {/* Time slot picker */}
                     <Text style={styles.fieldLabel}>Select Time *</Text>
-                    <View style={styles.timeGrid}>
-                      {timeSlots.map((slot) => {
-                        const isSel = selectedTime === slot;
-                        return (
-                          <Button
-                            key={slot}
-                            title={slot}
-                            variant={isSel ? 'secondary' : 'outline'}
-                            onPress={() => setSelectedTime(slot)}
-                            style={styles.timeChip}
-                          />
-                        );
-                      })}
-                    </View>
+                    {timeSlots.length > 0 ? (
+                      <View style={styles.timeGrid}>
+                        {timeSlots.map((slot) => {
+                          const isSel = selectedTime === slot;
+                          return (
+                            <Button
+                              key={slot}
+                              title={slot}
+                              variant={isSel ? 'secondary' : 'outline'}
+                              onPress={() => setSelectedTime(slot)}
+                              style={styles.timeChip}
+                            />
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <Text style={{ color: theme.colors.textMuted, marginBottom: 8 }}>No released time slots available.</Text>
+                    )}
                   </>
                 )}
               </Surface>
@@ -324,7 +470,8 @@ export default function BookPooja() {
 
               <Button
                 testID="book-proceed-btn"
-                title="Proceed to Payment"
+                title={fixedPassed ? 'Booking closed' : user ? 'Proceed to Payment' : 'Sign in & Book'}
+                disabled={fixedPassed}
                 icon="arrow-forward"
                 iconPosition="right"
                 variant="primary"
@@ -384,7 +531,7 @@ export default function BookPooja() {
                   prefillName: user?.full_name,
                   prefillContact: user?.mobile,
                   prefillEmail: user?.email,
-                  razorpayKeyId: process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '',
+                  razorpayKeyId: rzpKey,
                 }}
                 onSuccess={handlePaymentSuccess}
                 onFailure={handlePaymentFailure}
@@ -432,8 +579,11 @@ export default function BookPooja() {
               />
             </View>
           )}
+          </View>
+          </View>
         </ResponsiveContainer>
-        </ScrollView>
+        </WebPad>
+      </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -462,6 +612,31 @@ function ReceiptRow({ label, value }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.bg },
+
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 24, marginTop: 4 },
+  stepItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepDot: {
+    width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: 'rgba(122,36,36,0.3)', backgroundColor: '#fff',
+  },
+  stepDotOn: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
+  stepDotText: { fontSize: 12, fontWeight: '800', color: theme.colors.textMuted },
+  stepLabel: { fontSize: 13, fontWeight: '700', color: theme.colors.textMuted },
+  stepLabelOn: { color: theme.colors.primary },
+  stepLine: { width: 36, height: 2, borderRadius: 1, backgroundColor: 'rgba(122,36,36,0.18)', marginHorizontal: 8 },
+
+  sidePanel: { width: 380, backgroundColor: '#fff', borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(212,166,74,0.3)' },
+  sideImgWrap: { width: '100%', aspectRatio: 3, backgroundColor: '#F7EBD8', overflow: 'hidden' },
+  sideName: { fontSize: 22, lineHeight: 29, fontWeight: '700', color: theme.colors.text, marginTop: 10 },
+  sideDesc: { fontSize: 14, lineHeight: 21, color: '#5A4740', marginTop: 8 },
+  sideMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 14 },
+  sideMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sideMetaText: { fontSize: 13, color: '#5A4740', fontWeight: '600' },
+  sidePriceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#F1E5D4' },
+  sidePriceLabel: { fontSize: 13, color: theme.colors.textMuted, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
+  sidePrice: { fontSize: 28, fontWeight: '800', color: theme.colors.primary },
+  sideSecure: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, backgroundColor: 'rgba(46,125,50,0.07)', padding: 10, borderRadius: 10 },
+  sideSecureText: { flex: 1, fontSize: 12, color: '#2E7D32', fontWeight: '600' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   summaryCard: {
@@ -470,6 +645,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   summaryImg: { width: 84, height: 100, borderRadius: 12 },
+  summaryBanner: { width: '100%', aspectRatio: 3, borderRadius: 12, backgroundColor: '#F7EBD8' },
   summaryType: { fontSize: 10, fontWeight: '800', color: theme.colors.secondaryDark, letterSpacing: 1.5 },
   summaryName: { fontSize: 18, fontWeight: '700', color: theme.colors.text, marginTop: 2 },
   summaryDur: { fontSize: 12, color: theme.colors.textMuted, marginTop: 4 },
@@ -512,8 +688,8 @@ const styles = StyleSheet.create({
   rval: { fontSize: 13, fontWeight: '700', color: theme.colors.text, maxWidth: '60%' },
   unlock: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16,
-    backgroundColor: 'rgba(212,175,55,0.12)', padding: 12, borderRadius: 12,
-    borderWidth: 1, borderColor: 'rgba(212,175,55,0.4)',
+    backgroundColor: 'rgba(212,166,74,0.12)', padding: 12, borderRadius: 12,
+    borderWidth: 1, borderColor: 'rgba(212,166,74,0.4)',
   },
   unlockText: { color: theme.colors.secondaryDark, fontSize: 13, fontWeight: '600' },
 
@@ -535,9 +711,20 @@ const styles = StyleSheet.create({
   },
 
   fixedScheduleCard: {
-    backgroundColor: 'rgba(212,175,55,0.08)', borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)',
+    backgroundColor: 'rgba(212,166,74,0.08)', borderWidth: 1, borderColor: 'rgba(212,166,74,0.35)',
     borderRadius: 14, padding: 14, gap: 10,
   },
   fixedScheduleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dateOverCard: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 10,
+    backgroundColor: '#FFF4D6', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: 'rgba(138,90,0,0.2)',
+  },
+  dateOverTitle: { fontSize: 15, fontWeight: '800', color: '#5C3B00' },
+  dateOverText: { fontSize: 13, color: '#6B4A12', marginTop: 4, lineHeight: 19 },
   fixedScheduleText: { fontSize: 15, fontWeight: '700', color: theme.colors.text },
 });
+
+// On web the page hero scrolls with the content; this keeps the content's padding
+function WebPad({ web, style, children }: { web: boolean; style: any; children: any }) {
+  return web ? <View style={style}>{children}</View> : <>{children}</>;
+}

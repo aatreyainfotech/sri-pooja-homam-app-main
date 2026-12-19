@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   },
   inputWrapDark: {
     backgroundColor: 'rgba(255,255,255,0.06)',
-    borderColor: 'rgba(212,175,55,0.35)',
+    borderColor: 'rgba(212,166,74,0.35)',
   },
   inputWrapFocusedLight: {
     borderColor: theme.colors.secondary,

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl,
-  TextInput, Platform, Image, ActivityIndicator, ScrollView,
+  TextInput, Platform, Image, ActivityIndicator, ScrollView, useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,13 +9,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../../src/services/api';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 import WebFooter from '../../src/components/WebFooter';
 
 const IS_WEB = Platform.OS === 'web';
-const MAROON = '#7A3020';
-const DARK_MAROON = '#3D1408';
-const GOLD = '#C9922A';
+const MAROON = '#7A2424';
+const DARK_MAROON = '#5B1717';
+const GOLD = '#D4A64A';
 
 function parseImages(s: string | null | undefined): string[] {
   if (!s) return [];
@@ -29,10 +29,10 @@ const TYPE_ICONS: Record<string, string> = {
 };
 
 const TYPE_COLORS: Record<string, [string, string]> = {
-  hotel: ['#3D1408', '#7A3020'],
-  dharamshala: ['#7A3020', '#9A4130'],
-  guesthouse: ['#A67A1E', '#C9922A'],
-  lodge: ['#7A3020', '#C9922A'],
+  hotel: ['#5B1717', '#7A2424'],
+  dharamshala: ['#7A2424', '#8E2B2B'],
+  guesthouse: ['#B88A35', '#D4A64A'],
+  lodge: ['#7A2424', '#D4A64A'],
 };
 
 function StarRating({ rating }: { rating: number }) {
@@ -55,6 +55,9 @@ function StarRating({ rating }: { rating: number }) {
 
 export default function AccommodationBrowse() {
   const router = useRouter();
+  // 1 card per row on phones, 2 on tablets, 3 on computers
+  const accW = useWindowDimensions().width;
+  const accCols = IS_WEB ? (accW < 640 ? 1 : accW < 1024 ? 2 : 3) : 1;   // 3 per row on computers
   const [properties, setProperties] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [q, setQ] = useState('');
@@ -87,11 +90,11 @@ export default function AccommodationBrowse() {
     const coverPhoto = parseImages(item.images)[0] || null;
     const minPrice = item.min_price ? parseFloat(item.min_price) : null;
     const gradColors = TYPE_COLORS[item.type || 'hotel'] || [DARK_MAROON, MAROON];
-    const hasRating = item.rating && parseFloat(item.rating) > 0;
+    const hasRating = !!item.rating && parseFloat(item.rating) > 0;
 
     return (
       <TouchableOpacity
-        style={[styles.card, IS_WEB && styles.cardWeb]}
+        style={[styles.card, IS_WEB && styles.cardWeb, accCols > 1 ? ({ maxWidth: `calc(${100 / accCols}% - ${16 * (accCols - 1) / accCols}px)` } as any) : null]}
         activeOpacity={0.88}
         onPress={() => router.push(`/accommodation/${item.id}` as any)}
       >
@@ -125,7 +128,7 @@ export default function AccommodationBrowse() {
         {/* ── Card Body ───────────────────────────────────── */}
         <View style={styles.cardBody}>
           <View style={styles.nameRow}>
-            <Text style={styles.propName} numberOfLines={1}>{item.name}</Text>
+            <Text style={[styles.propName, FD]} numberOfLines={1}>{item.name}</Text>
             {hasRating && <StarRating rating={parseFloat(item.rating)} />}
           </View>
 
@@ -179,11 +182,12 @@ export default function AccommodationBrowse() {
     );
   };
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+  // Banner + filter chips: on the website they scroll away with the list (more room on phones)
+  const top = (
+    <>
       {/* ── Header ──────────────────────────────────────── */}
       <LinearGradient
-        colors={['#1A0C07', '#3D1408', '#7A3020']}
+        colors={['#240808', '#5B1717', '#7A2424']}
         locations={[0, 0.5, 1]}
         style={styles.header}
       >
@@ -192,10 +196,10 @@ export default function AccommodationBrowse() {
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <View style={styles.headerBadge}>
-            <Ionicons name="bed" size={11} color="#E3B85C" />
+            <Ionicons name="bed" size={11} color="#E6C47A" />
             <Text style={styles.headerBadgeText}>TEMPLE ACCOMMODATION</Text>
           </View>
-          <Text style={styles.headerTitle}>Stay Near Temples</Text>
+          <Text style={[styles.headerTitle, FD]}>Stay Near Temples</Text>
           <Text style={styles.headerSub}>Hotels · Dharamshalas · Guesthouses</Text>
 
           <View style={styles.searchWrap}>
@@ -221,7 +225,7 @@ export default function AccommodationBrowse() {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filterRow}
-        style={{ backgroundColor: '#FDF6EE', borderBottomWidth: 1, borderBottomColor: 'rgba(201,146,42,0.2)', height: 54, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' } as any}
+        style={{ backgroundColor: '#FDF6EE', borderBottomWidth: 1, borderBottomColor: 'rgba(212,166,74,0.2)', height: 54, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' } as any}
       >
         {[
           { label: 'All', value: '', icon: 'apps-outline' },
@@ -235,11 +239,18 @@ export default function AccommodationBrowse() {
             style={[styles.filterChip, filterType === f.value && styles.filterChipActive]}
             onPress={() => setFilterType(f.value)}
           >
-            <Ionicons name={f.icon as any} size={13} color={filterType === f.value ? '#fff' : '#A67A1E'} />
+            <Ionicons name={f.icon as any} size={13} color={filterType === f.value ? '#fff' : '#B88A35'} />
             <Text style={[styles.filterText, filterType === f.value && styles.filterTextActive]}>{f.label}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
+
+    </>
+  );
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {!IS_WEB && top}
 
       {/* ── List ────────────────────────────────────────── */}
       <View style={[IS_WEB && styles.listWrapWeb]}>
@@ -252,9 +263,9 @@ export default function AccommodationBrowse() {
           ]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={MAROON} />}
           renderItem={renderItem}
-          numColumns={IS_WEB ? 2 : 1}
-          key={IS_WEB ? 'web-2' : 'mob-1'}
-          columnWrapperStyle={IS_WEB ? ({ gap: 16 } as any) : undefined}
+          numColumns={accCols}
+          key={'cols-' + accCols}
+          columnWrapperStyle={accCols > 1 ? ({ gap: 16 } as any) : undefined}
           ListEmptyComponent={
             loading ? (
               <View style={styles.empty}>
@@ -271,6 +282,7 @@ export default function AccommodationBrowse() {
               </View>
             )
           }
+          ListHeaderComponent={IS_WEB ? <View style={{ width: '100vw', marginLeft: 'calc(50% - 50vw)', marginTop: -16 } as any}>{top}</View> : null}
           ListFooterComponent={IS_WEB ? (
             <View style={{ width: '100vw', marginLeft: 'calc(50% - 50vw)', marginTop: 'auto' } as any}>
               <WebFooter />
@@ -290,12 +302,12 @@ const styles = StyleSheet.create({
   backBtn: { marginBottom: 12 },
   headerBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    alignSelf: 'flex-start', backgroundColor: 'rgba(201,146,42,0.18)',
+    alignSelf: 'flex-start', backgroundColor: 'rgba(212,166,74,0.18)',
     paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, marginBottom: 10,
     borderWidth: 1, borderColor: 'rgba(227,184,92,0.35)',
   },
-  headerBadgeText: { color: '#E3B85C', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  headerTitle: { color: '#fff', fontSize: IS_WEB ? 40 : 26, fontWeight: '900', marginBottom: 4, letterSpacing: -0.5 },
+  headerBadgeText: { color: '#E6C47A', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  headerTitle: { color: '#fff', fontSize: IS_WEB ? 40 : 26, fontWeight: '700', marginBottom: 4, letterSpacing: -0.5 },
   headerSub: { color: 'rgba(255,255,255,0.65)', fontSize: IS_WEB ? 15 : 13, marginBottom: 16 },
   searchWrap: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -312,7 +324,7 @@ const styles = StyleSheet.create({
   filterChip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999,
-    backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'rgba(122,48,32,0.18)', flexShrink: 0,
+    backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'rgba(122,36,36,0.18)', flexShrink: 0,
   },
   filterChipActive: { backgroundColor: MAROON, borderColor: MAROON },
   filterText: { fontSize: 13, fontWeight: '600', color: '#5A3020' },
@@ -322,10 +334,10 @@ const styles = StyleSheet.create({
 
   card: {
     flex: 1, backgroundColor: '#fff', borderRadius: 20, overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(122,48,32,0.1)',
-    shadowColor: '#7A3020', shadowOpacity: 0.08, shadowRadius: 16, elevation: 4,
+    borderWidth: 1, borderColor: 'rgba(122,36,36,0.1)',
+    shadowColor: '#7A2424', shadowOpacity: 0.08, shadowRadius: 16, elevation: 4,
   },
-  cardWeb: { ...(IS_WEB ? { boxShadow: '0 4px 24px rgba(122,48,32,0.1)' } as any : {}) },
+  cardWeb: { ...(IS_WEB ? { boxShadow: '0 4px 24px rgba(122,36,36,0.1)' } as any : {}) },
 
   cardImageWrap: { position: 'relative' },
   cardImage: {
@@ -363,7 +375,7 @@ const styles = StyleSheet.create({
   location: { fontSize: 12, color: theme.colors.textMuted, flex: 1 },
 
   infoRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 12 },
-  infoChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FDF6EE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(201,146,42,0.2)' },
+  infoChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FDF6EE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(212,166,74,0.2)' },
   infoChipText: { fontSize: 11, color: '#555', fontWeight: '500' },
 
   viewBtn: { borderRadius: 13, overflow: 'hidden' },

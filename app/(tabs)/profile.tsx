@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../src/context/AuthContext';
 import { api, apiError } from '../../src/services/api';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 import ResponsiveContainer from '../../src/components/ui/ResponsiveContainer';
 import * as biometrics from '../../src/services/biometrics';
 import * as secureCredentials from '../../src/services/secureCredentials';
@@ -200,7 +200,7 @@ export default function Profile() {
           <View style={styles.avatar}>
             <Ionicons name="person" size={34} color="#fff" />
           </View>
-          <Text style={styles.name}>Welcome</Text>
+          <Text style={[styles.name, FD]}>Welcome</Text>
           <Text style={styles.mobile}>Sign in to access your account</Text>
         </LinearGradient>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
@@ -250,7 +250,7 @@ export default function Profile() {
               </View>
             )}
           </TouchableOpacity>
-          <Text style={styles.name}>{user?.full_name}</Text>
+          <Text style={[styles.name, FD]}>{user?.full_name}</Text>
           <Text style={styles.mobile}>+91 {user?.mobile}</Text>
           <View style={styles.roleBadge}>
             <Ionicons name="shield-checkmark" size={12} color={theme.colors.secondary} />
@@ -266,7 +266,7 @@ export default function Profile() {
             onPress={() => router.push('/admin')}
             style={styles.adminCard}
           >
-            <LinearGradient colors={['#C9922A', '#A67A1E']} style={styles.adminGrad}>
+            <LinearGradient colors={['#D4A64A', '#B88A35']} style={styles.adminGrad}>
               <Ionicons name="shield-checkmark" size={32} color="#fff" />
               <View style={{ flex: 1, marginLeft: 14 }}>
                 <Text style={styles.adminTitle}>Admin Panel</Text>
@@ -354,6 +354,7 @@ export default function Profile() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Quick Links</Text>
           <MenuItem icon="receipt-outline" label="My Bookings" onPress={() => router.push('/(tabs)/bookings')} testID="profile-bookings-btn" />
+          <MenuItem icon="lock-closed-outline" label="Change Password" onPress={() => router.push('/change-password' as any)} testID="profile-change-password-btn" />
           <MenuItem icon="bell-ring-outline" iconLib="mci" label="Notification Settings" onPress={() => router.push('/notification-settings')} testID="profile-notif-settings-btn" />
           <MenuItem icon="business-outline" label="Browse Temples" onPress={() => router.push('/(tabs)/temples')} testID="profile-temples-btn" />
           <MenuItem icon="radio-outline" label="Live Streams" onPress={() => router.push('/(tabs)/live')} testID="profile-live-btn" />
@@ -516,11 +517,11 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 2, borderColor: '#fff',
   },
-  name: { fontFamily: 'Cinzel-Bold', color: '#fff', fontSize: 20, marginTop: 12 },
+  name: { color: '#fff', fontSize: 20, marginTop: 12 },
   mobile: { fontFamily: 'DMSans-Regular', color: 'rgba(255,255,255,0.75)', fontSize: 13, marginTop: 2 },
   roleBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10,
-    backgroundColor: 'rgba(212,175,55,0.2)', borderWidth: 1, borderColor: theme.colors.secondary,
+    backgroundColor: 'rgba(212,166,74,0.2)', borderWidth: 1, borderColor: theme.colors.secondary,
     paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999,
   },
   roleText: { fontFamily: 'Cinzel-Bold', color: theme.colors.secondary, fontSize: 10, letterSpacing: 1.5 },

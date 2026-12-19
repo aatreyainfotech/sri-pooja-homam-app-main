@@ -105,7 +105,7 @@ export default function ManageTemples() {
       <FlatList
         data={items}
         keyExtractor={(i) => i.id}
-        contentContainerStyle={{ padding: theme.spacing.md, gap: theme.spacing.sm + 4, alignItems: 'center' }}
+        contentContainerStyle={{ padding: theme.spacing.md, gap: theme.spacing.sm + 4 }}
         renderItem={({ item }) => (
           <ResponsiveContainer maxWidth={900}>
             <Surface testID={`tmg-item-${item.id}`} elevation="sm" padding="sm" radius="lg" style={styles.card}>
@@ -212,7 +212,7 @@ function ImagePickerField({ label, value, onChangeValue, testID }: any) {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row' },
+  card: { flexDirection: 'row', alignItems: 'center' },
   cardImg: { width: 90, height: 90, borderRadius: theme.radius.md },
   cardName: { fontSize: 15, fontWeight: '700', color: theme.colors.text },
   cardSub: { fontSize: 12, color: theme.colors.textMuted, marginTop: 2 },

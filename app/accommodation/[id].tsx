@@ -10,12 +10,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../../src/services/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 import WebFooter from '../../src/components/WebFooter';
 
 const IS_WEB = Platform.OS === 'web';
-const BLUE = '#C9922A';
-const DARK_BLUE = '#7A3020';
+const BLUE = '#D4A64A';
+const DARK_BLUE = '#7A2424';
 
 function parseImages(s: string | null | undefined): string[] {
   if (!s) return [];
@@ -261,6 +261,7 @@ export default function PropertyDetailPage() {
         currency: 'INR',
         name: 'Sri Pooja Homam',
         description: `Stay at ${prop?.name}`,
+        image: 'https://sri.aatreya.org/img/icon.png',
         order_id: booking.razorpay_order_id,
         handler: async (response: any) => {
           try {
@@ -352,7 +353,7 @@ export default function PropertyDetailPage() {
               <LinearGradient colors={['rgba(0,0,0,0.5)', 'transparent', 'transparent', 'rgba(0,0,0,0.7)']} locations={[0, 0.25, 0.65, 1]} style={styles.heroOverlay} />
             </View>
           ) : (
-            <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={styles.heroGradient}>
+            <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={styles.heroGradient}>
               <Ionicons name="bed" size={60} color="rgba(255,255,255,0.15)" />
             </LinearGradient>
           )}
@@ -363,7 +364,7 @@ export default function PropertyDetailPage() {
             <View style={styles.typeBadge}>
               <Text style={styles.typeText}>{(prop.type || 'hotel').toUpperCase()}</Text>
             </View>
-            <Text style={styles.heroTitle}>{prop.name}</Text>
+            <Text style={[styles.heroTitle, FD]}>{prop.name}</Text>
             {prop.temple_name ? (
               <View style={styles.heroRow}>
                 <Ionicons name="business-outline" size={14} color="#FFD54F" />
@@ -412,7 +413,7 @@ export default function PropertyDetailPage() {
           {/* ── About ─────────────────────────────────────────── */}
           {(prop.description || prop.amenities) ? (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>About this Property</Text>
+              <Text style={[styles.sectionTitle, FD]}>About this Property</Text>
               {prop.description ? <Text style={styles.desc}>{prop.description}</Text> : null}
               {prop.amenities ? (
                 <View style={styles.amenitiesChips}>
@@ -429,7 +430,7 @@ export default function PropertyDetailPage() {
 
           {/* ── Room Types ────────────────────────────────────── */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Available Room Types</Text>
+            <Text style={[styles.sectionTitle, FD]}>Available Room Types</Text>
             {categories.length === 0 ? (
               <Text style={styles.noCats}>Room details coming soon. Contact property for availability.</Text>
             ) : (
@@ -645,7 +646,7 @@ export default function PropertyDetailPage() {
                         <Text style={[styles.payTabText, payMethod === 'razorpay' && styles.payTabTextActive]}>Card / Net Banking</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.payTab, payMethod === 'upi' && styles.payTabActive]} onPress={() => setPayMethod('upi')}>
-                        <Ionicons name="phone-portrait-outline" size={18} color={payMethod === 'upi' ? '#fff' : '#C9922A'} />
+                        <Ionicons name="phone-portrait-outline" size={18} color={payMethod === 'upi' ? '#fff' : '#D4A64A'} />
                         <Text style={[styles.payTabText, payMethod === 'upi' && styles.payTabTextActive]}>UPI Transfer</Text>
                       </TouchableOpacity>
                     </View>
@@ -661,7 +662,7 @@ export default function PropertyDetailPage() {
                       <View>
                         {prop?.upi_id ? (
                           <View style={styles.upiCard}>
-                            <LinearGradient colors={['#5A1A0E', '#7A3020']} style={styles.upiCardGrad}>
+                            <LinearGradient colors={['#5A1A0E', '#7A2424']} style={styles.upiCardGrad}>
                               <Ionicons name="phone-portrait-outline" size={24} color="rgba(255,255,255,0.7)" />
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.upiCardLabel}>Pay to UPI ID</Text>
@@ -688,7 +689,7 @@ export default function PropertyDetailPage() {
                           <Text style={styles.utrHint}>12-digit UTR from your UPI payment confirmation</Text>
                         </View>
                         <TouchableOpacity style={styles.bookCta} onPress={handleUpiPayment} activeOpacity={0.88}>
-                          <LinearGradient colors={['#5A1A0E', '#7A3020']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.bookCtaGrad}>
+                          <LinearGradient colors={['#5A1A0E', '#7A2424']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.bookCtaGrad}>
                             <Ionicons name="checkmark-circle-outline" size={20} color="#fff" />
                             <Text style={styles.bookCtaText}>Submit UPI Payment</Text>
                           </LinearGradient>
@@ -724,7 +725,7 @@ const styles = StyleSheet.create({
   heroContent: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: IS_WEB ? 32 : 16, paddingBottom: IS_WEB ? 24 : 16 },
   typeBadge: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, marginBottom: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
   typeText: { color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 1.5 },
-  heroTitle: { color: '#fff', fontSize: IS_WEB ? 36 : 24, fontWeight: '900', marginBottom: 8, textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
+  heroTitle: { color: '#fff', fontSize: IS_WEB ? 36 : 24, fontWeight: '700', marginBottom: 8, textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 },
   heroTemple: { color: '#FFD54F', fontSize: 13, fontWeight: '600' },
   heroLocation: { color: 'rgba(255,255,255,0.85)', fontSize: 13, flex: 1 },

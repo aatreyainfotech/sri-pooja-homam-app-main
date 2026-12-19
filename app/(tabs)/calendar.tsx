@@ -10,7 +10,7 @@ import {
   Lang, LANG_LIST, tr, trMonth, trWeekShort, trWeekFull,
   trTithi, trNakshatra, trMasam, trRutuvu, trAyanam, trVratam, trFestival,
 } from '../../src/i18n/panchang';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 
 type DayInfo = {
   tithi: string; tithi_idx: number; paksha: 'shukla'|'krishna';
@@ -82,8 +82,8 @@ export default function CalendarTab() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <SafeAreaView edges={['top']} style={{ backgroundColor: '#8B1515' }}>
-        <LinearGradient colors={['#8B1515', '#630B0B']} style={styles.header}>
+      <SafeAreaView edges={['top']} style={{ backgroundColor: '#7A2424' }}>
+        <LinearGradient colors={['#7A2424', '#5B1717']} style={styles.header}>
           <Text style={styles.brand}>🪷 {tr(lang, 'calendar')}</Text>
           <TouchableOpacity style={styles.langBtn} onPress={() => setShowLang(true)}>
             <Ionicons name="language" size={18} color="#fff" />
@@ -107,7 +107,7 @@ export default function CalendarTab() {
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <View style={{ alignItems: 'center', flex: 1 }}>
-            <Text style={styles.monthTitle}>{trMonth(lang, month)} — {YEAR}</Text>
+            <Text style={[styles.monthTitle, FD]}>{trMonth(lang, month)} — {YEAR}</Text>
             <Text style={styles.monthSub}>{trMasam(lang, DAYS[ymd(YEAR, month, 15)]?.masam || 'pushya')}</Text>
           </View>
           <TouchableOpacity
@@ -152,7 +152,8 @@ export default function CalendarTab() {
                   styles.cellNum,
                   !c.inMonth && { color: '#bbb' },
                   isSunday && c.inMonth && !isToday && !hasFestival && { color: '#C62828' },
-                  (isToday || hasFestival) && c.inMonth && { color: '#fff' },
+                  isToday && c.inMonth && { color: '#fff' },
+                  hasFestival && c.inMonth && !isToday && { color: '#7A2424', fontWeight: '800' },
                 ]}>
                   {c.date?.getDate()}
                 </Text>
@@ -175,7 +176,7 @@ export default function CalendarTab() {
           <View style={styles.legItem}><View style={[styles.dot, { backgroundColor: '#FF9800' }]} /><Text style={styles.legText}>{trVratam(lang,'ekadashi')}</Text></View>
           <View style={styles.legItem}><View style={styles.ring} /><Text style={styles.legText}>{trVratam(lang,'purnima')}</Text></View>
           <View style={styles.legItem}><View style={styles.black} /><Text style={styles.legText}>{trVratam(lang,'amavasya')}</Text></View>
-          <View style={styles.legItem}><View style={[styles.tag, { backgroundColor: theme.colors.primary }]} /><Text style={styles.legText}>{tr(lang,'festivals')}</Text></View>
+          <View style={styles.legItem}><View style={[styles.tag, { backgroundColor: '#FBEBD0', borderWidth: 1, borderColor: 'rgba(212,166,74,0.8)' }]} /><Text style={styles.legText}>{tr(lang,'festivals')}</Text></View>
         </View>
 
         {/* Vratam list */}
@@ -222,7 +223,7 @@ export default function CalendarTab() {
       <Modal visible={!!selectedKey} animationType="slide" onRequestClose={() => setSelectedKey(null)}>
         {selected && selectedDate && (
           <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-            <LinearGradient colors={['#8B1515', '#630B0B']} style={styles.detailHeader}>
+            <LinearGradient colors={['#7A2424', '#5B1717']} style={styles.detailHeader}>
               <TouchableOpacity testID="cal-detail-close" onPress={() => setSelectedKey(null)} style={styles.detailBack}>
                 <Ionicons name="close" size={26} color="#fff" />
               </TouchableOpacity>
@@ -341,7 +342,7 @@ const styles = StyleSheet.create({
   langBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 12, paddingVertical: 7,
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,175,55,0.5)',
+    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,166,74,0.5)',
   },
   langBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
 
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
   },
   cellMuted: { backgroundColor: '#FAFAFA' },
   cellToday: { backgroundColor: theme.colors.primary },
-  cellFest: { backgroundColor: '#E53935' },
+  cellFest: { backgroundColor: '#FBEBD0', borderWidth: 1, borderColor: 'rgba(212,166,74,0.55)' },
   cellNum: { fontSize: 15, fontWeight: '600', color: theme.colors.text },
   dot: { width: 6, height: 6, borderRadius: 3, marginTop: 3 },
   ring: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: '#616161', marginTop: 3 },
@@ -413,7 +414,7 @@ const styles = StyleSheet.create({
   festText: { fontSize: 15, color: theme.colors.text, fontWeight: '600' },
 
   vratamChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(212,175,55,0.2)', borderWidth: 1, borderColor: 'rgba(212,175,55,0.4)' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(212,166,74,0.2)', borderWidth: 1, borderColor: 'rgba(212,166,74,0.4)' },
   chipText: { color: theme.colors.secondaryDark, fontWeight: '700', fontSize: 12 },
 
   row2: { flexDirection: 'row', alignItems: 'center' },

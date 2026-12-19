@@ -9,13 +9,13 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../src/services/api';
-import { theme } from '../../src/constants/theme';
+import { theme, FD } from '../../src/constants/theme';
 import WebFooter from '../../src/components/WebFooter';
 
 const IS_WEB  = Platform.OS === 'web';
-const GOLD    = '#C9922A';
-const MAROON  = '#7A3020';
-const DMAROON = '#3D1408';
+const GOLD    = '#D4A64A';
+const MAROON  = '#7A2424';
+const DMAROON = '#5B1717';
 
 function TempleBanner({ uri, name }: { uri?: string; name: string }) {
   const [failed, setFailed] = useState(false);
@@ -47,13 +47,13 @@ function TempleCard({ item, onPress, cardW }: { item: any; onPress: () => void; 
       onPress={onPress}
       style={[
         styles.card,
-        IS_WEB && { boxShadow: '0 4px 24px rgba(122,48,32,0.12)' } as any,
+        IS_WEB && { boxShadow: '0 4px 24px rgba(122,36,36,0.12)' } as any,
         cardW ? { width: cardW } : {},
       ]}
     >
       <View style={styles.bannerWrap}>
         <TempleBanner uri={item.banner} name={item.name} />
-        <LinearGradient colors={['transparent', 'rgba(61,20,8,0.65)']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['transparent', 'rgba(91,23,23,0.65)']} style={StyleSheet.absoluteFill} />
         {item.deity ? (
           <View style={styles.deityBadge}>
             <Text style={styles.deityBadgeText}>🕉 {item.deity}</Text>
@@ -72,7 +72,7 @@ function TempleCard({ item, onPress, cardW }: { item: any; onPress: () => void; 
             )}
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
+            <Text style={[styles.name, FD]} numberOfLines={2}>{item.name}</Text>
             <View style={styles.meta}>
               <Ionicons name="location-outline" size={13} color={MAROON} />
               <Text style={styles.loc} numberOfLines={1}>{item.location}</Text>
@@ -177,11 +177,10 @@ export default function Temples() {
     );
   };
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* ── Header ── */}
-      <LinearGradient
-        colors={['#1A0C07', DMAROON, MAROON]}
+  // Page banner: on the website it scrolls away with the list (more room on phones)
+  const hero = (
+<LinearGradient
+        colors={['#240808', DMAROON, MAROON]}
         locations={[0, 0.5, 1]}
         style={styles.header}
       >
@@ -190,7 +189,7 @@ export default function Temples() {
             <Ionicons name="business-outline" size={11} color={GOLD} />
             <Text style={styles.headerBadgeText}>SACRED TEMPLES</Text>
           </View>
-          <Text style={styles.headerTitle}>Sacred Temples</Text>
+          <Text style={[styles.headerTitle, FD]}>Sacred Temples</Text>
           <Text style={styles.headerSub}>Discover temples & book divine services</Text>
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={16} color="rgba(255,255,255,0.5)" />
@@ -213,13 +212,19 @@ export default function Temples() {
           )}
         </View>
       </LinearGradient>
+  );
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {!IS_WEB && hero}
 
       {/* ── Grid (web) / FlatList (native) ── */}
       {IS_WEB ? (
         <ScrollView
           style={{ flex: 1, backgroundColor: '#FDF6EE' }}
-          contentContainerStyle={{ padding: listPad, paddingBottom: 48 }}
         >
+          {hero}
+          <View style={{ padding: listPad, paddingBottom: 48 }}>
           {filtered.length === 0 ? renderEmpty() : (
             <View style={{
               flexDirection: 'row', flexWrap: 'wrap', gap: GAP,
@@ -235,6 +240,7 @@ export default function Temples() {
               ))}
             </View>
           )}
+          </View>
           <WebFooter />
         </ScrollView>
       ) : (
@@ -266,7 +272,7 @@ const styles = StyleSheet.create({
     marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
   },
   headerBadgeText: { color: '#FFF8E7', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  headerTitle: { color: '#fff', fontSize: IS_WEB ? 40 : 26, fontWeight: '900', marginBottom: 4, letterSpacing: -0.5 },
+  headerTitle: { color: '#fff', fontSize: IS_WEB ? 40 : 26, fontWeight: '700', marginBottom: 4, letterSpacing: -0.5 },
   headerSub: { color: 'rgba(255,255,255,0.7)', fontSize: IS_WEB ? 15 : 13, marginBottom: 16 },
   searchWrap: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -281,7 +287,7 @@ const styles = StyleSheet.create({
   // Card
   card: {
     backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(122,48,32,0.1)',
+    borderWidth: 1, borderColor: 'rgba(122,36,36,0.1)',
   },
   bannerWrap: { width: '100%', height: IS_WEB ? 180 : 155, backgroundColor: DMAROON, position: 'relative' },
   deityBadge: {
@@ -304,7 +310,7 @@ const styles = StyleSheet.create({
   desc: { fontSize: 13, color: '#5A4A3A', lineHeight: 19, marginBottom: 12 },
   footer: {
     flexDirection: 'row', justifyContent: 'flex-end',
-    paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(122,48,32,0.1)',
+    paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(122,36,36,0.1)',
   },
   btnView: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   btnViewText: { color: MAROON, fontWeight: '700', fontSize: 13 },

@@ -9,6 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, apiError } from '../../src/services/api';
+import { takeAfterLogin } from '../../src/utils/afterLogin';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme } from '../../src/constants/theme';
 import OtpInput from '../../src/components/ui/OtpInput';
@@ -69,7 +70,7 @@ export default function VerifyOtp() {
     try {
       const { data } = await api.post('/auth/verify-otp', { mobile, otp: code });
       await setSession(data.token, data.user);
-      router.replace('/(tabs)');
+      router.replace(((await takeAfterLogin()) || '/(tabs)') as any);
     } catch (e) {
       Alert.alert('Verification failed', apiError(e));
     } finally {
@@ -78,7 +79,7 @@ export default function VerifyOtp() {
   };
 
   return (
-    <LinearGradient colors={['#8B1515', '#630B0B', '#2D1B19']} style={{ flex: 1 }}>
+    <LinearGradient colors={['#7A2424', '#5B1717', '#2B0C0C']} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, padding: 24 }}>
           <TouchableOpacity testID="otp-back-btn" onPress={() => safeBack('/(auth)/register')} style={styles.back} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -154,10 +155,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.secondary, borderRadius: 999, paddingVertical: 15,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  btnPrimaryText: { color: '#2D1B19', fontSize: 16, fontWeight: '700' },
+  btnPrimaryText: { color: '#2B0C0C', fontSize: 16, fontWeight: '700' },
   resendBtn: { alignItems: 'center', paddingVertical: 14 },
   resendText: { color: theme.colors.secondary, fontSize: 14, fontWeight: '600' },
-  resendDisabled: { color: 'rgba(212,175,55,0.4)' },
+  resendDisabled: { color: 'rgba(212,166,74,0.4)' },
   warnBox: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 16,
     backgroundColor: 'rgba(255,111,0,0.15)', borderRadius: 12, padding: 12,
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
   warnText: { flex: 1, color: '#FFD180', fontSize: 13, lineHeight: 19 },
   mockBox: {
     marginTop: 24, padding: 14, borderRadius: 14,
-    backgroundColor: 'rgba(212,175,55,0.15)', borderWidth: 1, borderColor: 'rgba(212,175,55,0.4)',
+    backgroundColor: 'rgba(212,166,74,0.15)', borderWidth: 1, borderColor: 'rgba(212,166,74,0.4)',
     alignItems: 'center',
   },
   mockLabel: { fontSize: 11, fontWeight: '700', color: theme.colors.secondary, letterSpacing: 1.5 },
