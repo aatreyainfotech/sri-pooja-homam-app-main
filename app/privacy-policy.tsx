@@ -3,19 +3,24 @@ import { useRouter } from 'expo-router';
 import { TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
+import { PageHero, IS_WEB } from '../src/components/web/ds';
 
 export default function PrivacyPolicyPage() {
   const router = useRouter();
   return (
     <View style={styles.container}>
+      {!IS_WEB && (
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.back}>
           <Ionicons name="chevron-back" size={24} color={theme.colors.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Privacy Policy</Text>
       </View>
+      )}
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={IS_WEB ? undefined : styles.body}>
+        {IS_WEB && <PageHero compact eyebrow="Legal" title="Privacy Policy" onBack={() => router.back()} />}
+        <WebPad web={IS_WEB} style={styles.body}>
         <Text style={styles.brand}>Sri Pooja Homam</Text>
         <Text style={styles.updated}>Last updated: April 23, 2026</Text>
 
@@ -77,6 +82,7 @@ export default function PrivacyPolicyPage() {
           Email: privacy@aatreya.org{'\n'}
           Website: https://sri.aatreya.org
         </Section>
+      </WebPad>
       </ScrollView>
     </View>
   );
@@ -104,9 +110,14 @@ const styles = StyleSheet.create({
     fontSize: 22, fontWeight: '800', color: theme.colors.primary,
     textAlign: 'center', marginTop: 8, marginBottom: 4,
   },
-  body: { padding: 20, paddingBottom: 60, maxWidth: 800, alignSelf: 'center', width: '100%' },
+  body: { padding: 20, paddingBottom: 60, maxWidth: 800, alignSelf: 'center', width: '100%', ...(IS_WEB ? { width: '100%', maxWidth: 860, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 20, marginTop: 32, marginBottom: 48, padding: 36, borderWidth: 1, borderColor: 'rgba(212,166,74,0.3)', boxShadow: '0 10px 30px rgba(91,23,23,0.08)' } as any : {}) },
   updated: { fontSize: 12, color: theme.colors.textMuted, marginBottom: 24, fontStyle: 'italic', textAlign: 'center' },
   section: { marginBottom: 24 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.primary, marginBottom: 6 },
   sectionBody: { fontSize: 14, color: theme.colors.text, lineHeight: 22 },
 });
+
+// On web the page hero scrolls with the content; this keeps the content's padding
+function WebPad({ web, style, children }: { web: boolean; style: any; children: any }) {
+  return web ? <View style={style}>{children}</View> : <>{children}</>;
+}

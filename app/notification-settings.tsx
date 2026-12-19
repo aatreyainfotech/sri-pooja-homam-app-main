@@ -57,7 +57,7 @@ export default function NotificationSettings() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <LinearGradient colors={['#8B1515', '#630B0B']} style={styles.header}>
+      <LinearGradient colors={['#7A2424', '#5B1717']} style={styles.header}>
         <TouchableOpacity testID="notif-back" onPress={() => safeBack('/(tabs)/profile')} style={styles.back}>
           <Ionicons name="chevron-back" size={24} color="#fff" />
         </TouchableOpacity>
@@ -72,7 +72,7 @@ export default function NotificationSettings() {
           <Text style={styles.sub}>Choose which updates you want to receive as push notifications.</Text>
 
           <Row
-            icon="flower" color="#8B1515"
+            icon="flower" color="#7A2424"
             title="New Poojas" desc="When a new pooja is added to the app"
             value={prefs.notify_pooja} onChange={(v) => update('notify_pooja', v)}
             testID="notif-pref-pooja"

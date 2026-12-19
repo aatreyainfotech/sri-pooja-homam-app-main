@@ -17,8 +17,8 @@ import Svg, { Defs, Pattern, Path, Circle, G, Rect, LinearGradient, Stop } from 
 
 const CREAM_TOP = '#FDF5E4';
 const CREAM_BOTTOM = '#F7E9CF';
-const GOLD = '#C9922A';
-const MAROON = '#7A3020';
+const GOLD = '#D4A64A';
+const MAROON = '#7A2424';
 
 // ---------- Small motif primitives ----------
 

@@ -10,10 +10,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Video, ResizeMode } from 'expo-av';
 import WebView from 'react-native-webview';
 import { api, apiError } from '../../src/services/api';
+import { pujaImg } from '../../src/utils/pujaImage';
 import {
   isAgoraAvailable, getAgora, fetchStreamToken,
 } from '../../src/services/agoraService';
 import { theme } from '../../src/constants/theme';
+import { isJitsiStream } from '../../src/utils/jitsi';
+import JitsiRoom from '../../src/components/live/JitsiRoom';
 
 // Returns true if URL is a direct playable video (HLS/MP4/etc.)
 // Returns false for regular web pages which need WebView
@@ -31,6 +34,93 @@ function isDirectVideoUrl(url: string): boolean {
   );
 }
 
+// YouTube watch / share / live links -> embeddable player address (watch pages refuse to load in frames).
+function youTubeEmbed(url: string): string | null {
+  const m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return m ? `https://www.youtube.com/embed/${m[1]}?autoplay=1&playsinline=1&rel=0` : null;
+}
+
+// Web only: plays .m3u8 / .mp4 in a <video>. Chrome needs hls.js for HLS (loaded once from CDN).
+let hlsLoader: Promise<any> | null = null;
+function loadHls(): Promise<any> {
+  if ((window as any).Hls) return Promise.resolve((window as any).Hls);
+  if (!hlsLoader) {
+    hlsLoader = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';
+      sc.onload = () => resolve((window as any).Hls);
+      sc.onerror = () => { hlsLoader = null; reject(new Error('hls load failed')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return hlsLoader;
+}
+
+function WebDirectVideo({ src, onError }: { src: string; onError: (m: string) => void }) {
+  const ref = useRef<any>(null);
+  const [muted, setMuted] = useState(true);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    let hls: any = null;
+    const isHls = src.toLowerCase().split('?')[0].endsWith('.m3u8');
+    let gone = false;
+    const playNative = () => {
+      if (gone) return;
+      if (isHls && !v.canPlayType('application/vnd.apple.mpegurl')) { onError('This browser cannot play the live video.'); return; }
+      v.src = src;
+      v.play?.().catch(() => {});
+    };
+    if (!isHls) {
+      playNative();
+    } else {
+      // hls.js first (reliable in Chrome/Edge/Firefox); the browser's own HLS only where hls.js can't run (iPhone Safari).
+      loadHls().then((Hls) => {
+        if (gone) return;
+        if (!Hls || !Hls.isSupported()) { playNative(); return; }
+        let netRetries = 0, mediaRetries = 0;
+        hls = new Hls({ liveDurationInfinity: true });
+        hls.on(Hls.Events.ERROR, (_e: any, d: any) => {
+          if (!d?.fatal) return;
+          // Stream address itself unusable (404, expired, not a playlist) → give up now.
+          if (/^manifest/i.test(String(d.details || ''))) { onError('The live video is not available right now.'); return; }
+          if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries++ < 3) { hls.startLoad(); return; }
+          if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) { hls.recoverMediaError(); return; }
+          onError('The live video is not available right now.');
+        });
+        hls.loadSource(src);
+        hls.attachMedia(v);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => v.play?.().catch(() => {}));
+      }).catch(playNative);
+    }
+    return () => { gone = true; if (hls) hls.destroy(); };
+  }, [src]);
+  const unmute = () => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = false;
+    v.play?.().catch(() => {});
+    setMuted(false);
+  };
+  return (
+    <>
+      <video
+        ref={ref}
+        autoPlay
+        muted
+        playsInline
+        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: '#000', objectFit: 'contain' } as any}
+      />
+      {muted ? (
+        <TouchableOpacity testID="live-unmute" onPress={unmute} style={styles.unmuteBtn}>
+          <Ionicons name="volume-high" size={18} color="#2B0C0C" />
+          <Text style={styles.unmuteText}>Tap for sound</Text>
+        </TouchableOpacity>
+      ) : null}
+    </>
+  );
+}
+
 const { width } = Dimensions.get('window');
 const CLIENT_ROLE_AUDIENCE = 2;
 
@@ -41,6 +131,7 @@ export default function LiveStream() {
   const [stream, setStream] = useState<any>(null);
   const [fetchError, setFetchError] = useState<string | null>(null); // auth/fetch errors
   const [videoError, setVideoError] = useState<string | null>(null); // stream load errors
+  const [playFailed, setPlayFailed] = useState(false); // server-found video address did not play → show Watch Live button
   const [loading, setLoading] = useState(true);
   const [remoteUid, setRemoteUid] = useState<number | null>(null);
   const engineRef = useRef<any>(null);
@@ -134,7 +225,7 @@ export default function LiveStream() {
           <Text style={styles.lockMsg}>{fetchError}</Text>
           <TouchableOpacity style={styles.lockBtn} onPress={() => router.replace('/(tabs)/temples')}>
             <Text style={styles.lockBtnText}>Browse Poojas to Unlock</Text>
-            <Ionicons name="arrow-forward" size={16} color="#2D1B19" />
+            <Ionicons name="arrow-forward" size={16} color="#2B0C0C" />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -144,6 +235,10 @@ export default function LiveStream() {
   const isAgoraStream = stream?.provider === 'agora' && stream?.channel_name;
   const streamUrl: string = stream?.stream_url || '';
   const useWebView = streamUrl && !isDirectVideoUrl(streamUrl); // webpage URL → WebView
+  // Web: YouTube player address — from the stream link itself, or today's video the server read from the temple's page.
+  const ytSrc = Platform.OS === 'web' && !isAgoraStream
+    ? (youTubeEmbed(stream?.play_url || '') || youTubeEmbed(streamUrl))
+    : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -159,14 +254,42 @@ export default function LiveStream() {
             <Text style={styles.waitingSub}>Waiting for the pujari to start</Text>
           </View>
         )
+      ) : isJitsiStream(stream) && streamUrl ? (
+        // ── Private live pooja (our Jitsi server): shown inside Sri Pooja Homam, between top bar and info ──
+        <JitsiRoom streamId={String(id)} style={{ position: 'absolute', top: 72, left: 0, right: 0, bottom: 150 }} />
       ) : streamUrl && Platform.OS === 'web' ? (
-        // ── All stream types on web → iframe (WebView & expo-av don't support web) ──
-        <iframe
-          src={streamUrl}
-          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none' } as any}
-          allow="autoplay; fullscreen; encrypted-media"
-          allowFullScreen
-        />
+        // ── Web: YouTube → embed player; .m3u8/.mp4 → <video>; other pages refuse frames → open official page ──
+        ytSrc ? (
+          // YouTube shows its own title and controls → keep the player between our top bar and bottom info.
+          <iframe
+            src={ytSrc}
+            style={{ position: 'absolute', top: 72, left: 0, right: 0, bottom: 150, width: '100%', height: 'calc(100% - 222px)', border: 'none' } as any}
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        ) : stream?.play_url && !playFailed && isDirectVideoUrl(stream.play_url) ? (
+          // Official page refuses frames, but the server found its open video address → play it here.
+          <WebDirectVideo src={stream.play_url} onError={() => setPlayFailed(true)} />
+        ) : isDirectVideoUrl(streamUrl) ? (
+          <WebDirectVideo src={streamUrl} onError={setVideoError} />
+        ) : (
+          <View style={StyleSheet.absoluteFill} testID="live-external">
+            {stream?.thumbnail ? (
+              <Image source={{ uri: pujaImg(stream.thumbnail) }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} resizeMode="cover" />
+            ) : null}
+            <View style={[StyleSheet.absoluteFill, styles.waitingOverlay]}>
+              <TouchableOpacity
+                testID="live-open-official"
+                style={styles.extBtn}
+                onPress={() => window.open(streamUrl, '_blank', 'noopener')}
+              >
+                <Ionicons name="play-circle" size={26} color="#2B0C0C" />
+                <Text style={styles.extBtnText}>Watch Live</Text>
+              </TouchableOpacity>
+              <Text style={styles.extNote}>Opens the temple's official live darshan page</Text>
+            </View>
+          </View>
+        )
       ) : useWebView ? (
         // ── Native: webpage URL → WebView ──
         <WebView
@@ -209,8 +332,12 @@ export default function LiveStream() {
         </View>
       )}
 
-      <LinearGradient colors={['rgba(0,0,0,0.7)', 'transparent']} style={styles.topGrad} pointerEvents="none" />
-      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.85)']} style={styles.botGrad} pointerEvents="none" />
+      {!ytSrc ? (
+        <>
+          <LinearGradient colors={['rgba(0,0,0,0.7)', 'transparent']} style={styles.topGrad} pointerEvents="none" />
+          <LinearGradient colors={['transparent', 'rgba(0,0,0,0.85)']} style={styles.botGrad} pointerEvents="none" />
+        </>
+      ) : null}
 
       <SafeAreaView style={styles.topOverlay} edges={['top']}>
         <TouchableOpacity testID="live-back-btn-top" onPress={() => safeBack('/(tabs)/live')} style={styles.closeTop}>
@@ -222,13 +349,21 @@ export default function LiveStream() {
         </View>
       </SafeAreaView>
 
-      <View style={styles.watermark} testID="live-watermark">
+      <View style={[styles.watermark, ytSrc ? styles.watermarkYt : null]} testID="live-watermark">
         <Image source={require('../../assets/images/icon.png')} style={styles.wmLogo} />
         <Text style={styles.wmText}>Sri Pooja Homam</Text>
       </View>
 
       <SafeAreaView style={styles.bottomOverlay} edges={['bottom']}>
         <Text style={styles.streamTitle}>{stream?.title}</Text>
+        {!!stream?.pujari_name && (
+          <View style={styles.row}>
+            <Ionicons name="person-circle" size={14} color={theme.colors.secondary} />
+            <Text testID="live-pujari" style={styles.sub}>
+              Pujari: {stream.pujari_name}{stream.pooja_name ? ` · ${stream.pooja_name}` : ''}
+            </Text>
+          </View>
+        )}
         <View style={styles.row}>
           <Ionicons name="eye" size={14} color={theme.colors.secondary} />
           <Text style={styles.sub}>
@@ -280,8 +415,9 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 90, right: 16, zIndex: 2,
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: 'rgba(139,21,21,0.65)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10,
-    borderWidth: 1, borderColor: 'rgba(212,175,55,0.5)',
+    borderWidth: 1, borderColor: 'rgba(212,166,74,0.5)',
   },
+  watermarkYt: { top: 18, right: 120 },
   wmLogo: { width: 24, height: 24, borderRadius: 6 },
   wmText: { color: theme.colors.secondary, fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   bottomOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 20, zIndex: 2 },
@@ -297,11 +433,23 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,50,50,0.15)', padding: 10, borderRadius: 10,
   },
   videoErrText: { color: '#FF8A80', fontSize: 12, flex: 1 },
-  lockedWrap: { flex: 1, backgroundColor: '#2D1B19', padding: 20 },
+  unmuteBtn: {
+    position: 'absolute', top: 92, left: 16, zIndex: 3,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: theme.colors.secondary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999,
+  },
+  unmuteText: { color: '#2B0C0C', fontWeight: '800', fontSize: 13 },
+  extBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: theme.colors.secondary, paddingHorizontal: 28, paddingVertical: 14, borderRadius: 999,
+  },
+  extBtnText: { color: '#2B0C0C', fontWeight: '800', fontSize: 17 },
+  extNote: { color: '#fff', fontSize: 13, textShadowColor: '#000', textShadowRadius: 6 },
+  lockedWrap: { flex: 1, backgroundColor: '#2B0C0C', padding: 20 },
   lockedCard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   lockIcon: {
     width: 96, height: 96, borderRadius: 48,
-    backgroundColor: 'rgba(212,175,55,0.15)',
+    backgroundColor: 'rgba(212,166,74,0.15)',
     borderWidth: 2, borderColor: theme.colors.secondary,
     alignItems: 'center', justifyContent: 'center', marginBottom: 20,
   },
@@ -311,5 +459,5 @@ const styles = StyleSheet.create({
     marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: theme.colors.secondary, paddingHorizontal: 20, paddingVertical: 14, borderRadius: 999,
   },
-  lockBtnText: { color: '#2D1B19', fontWeight: '800', fontSize: 14 },
+  lockBtnText: { color: '#2B0C0C', fontWeight: '800', fontSize: 14 },
 });

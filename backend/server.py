@@ -13,9 +13,10 @@ import logging
 import random
 import string
 import re
+import secrets
 import json
 import asyncio
-from datetime import datetime, timezone, timedelta, date
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from typing import List, Optional, Literal
 
@@ -53,11 +54,11 @@ except Exception:
 SQL_SERVER = os.environ.get('SQL_SERVER', r'DESKTOP-JGCUNUE\SQLEXPRESS')
 SQL_DATABASE = os.environ.get('SQL_DATABASE', 'SriPoojaHomam')
 SQL_USERNAME = os.environ.get('SQL_USERNAME', 'sriaatreya')
-SQL_PASSWORD = os.environ.get('SQL_PASSWORD', 'Aatreya@2022')
-JWT_SECRET = os.environ.get('JWT_SECRET', 'sripoojahomam_jwt_secret_2026')
+SQL_PASSWORD = os.environ.get('SQL_PASSWORD', '')  # set in backend.env
+JWT_SECRET = os.environ['JWT_SECRET']  # required: no built-in default (a default in the code is public)
 JWT_ALG = "HS256"
 ADMIN_MOBILE = os.environ.get("ADMIN_MOBILE", "9999999999")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")  # only used to create the first super admin
 ADMIN_NAME = os.environ.get("ADMIN_NAME", "Super Admin")
 
 # pymssql bundles FreeTDS — no system ODBC driver required on Azure App Service
@@ -214,7 +215,9 @@ def create_token(user_id: str, role: str, user: dict | None = None) -> str:
             "role": user.get("role", role),
             "is_active": user.get("is_active", True),
             "verified": user.get("verified", False),
-            "photo_url": user.get("photo_url"),
+            # 5 Dec 2026: never embed an uploaded photo (data: URI, 100+ KB) - it made the
+            # Authorization header so big that browsers refused to send it (admin saw 0 data, refresh logged out).
+            "photo_url": None,
             "created_at": user.get("created_at"),
         }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALG)
@@ -233,29 +236,6 @@ def safe_parse_dt(value) -> Optional[str]:
     except (ValueError, TypeError):
         return None
 
-def safe_parse_date(value) -> Optional[str]:
-    """Return YYYY-MM-DD only if it parses as a valid date, else None."""
-    if not value:
-        return None
-    try:
-        s = str(value).strip()[:10]
-        datetime.strptime(s, "%Y-%m-%d")
-        return s
-    except (ValueError, TypeError):
-        return None
-
-def to_date_value(value) -> Optional[date]:
-    if not value:
-        return None
-    try:
-        if isinstance(value, datetime):
-            return value.date()
-        if isinstance(value, date):
-            return value
-        return datetime.fromisoformat(str(value).replace('Z', '+00:00')).date()
-    except (ValueError, TypeError):
-        return None
-
 def clean_user(u: dict) -> dict:
     if not u:
         return u
@@ -269,7 +249,16 @@ USER_COLS = ("id, mobile, role, full_name, email, address, city, pincode, "
              "ISNULL(notify_pooja, 1) AS notify_pooja, "
              "ISNULL(notify_video, 1) AS notify_video, "
              "ISNULL(notify_live, 1) AS notify_live, "
-             "ISNULL(notify_booking, 1) AS notify_booking")
+             "ISNULL(notify_booking, 1) AS notify_booking, "
+             "ISNULL(must_change_password, 0) AS must_change_password")
+
+_USER_CACHE: dict = {}
+_USER_CACHE_TTL = 60  # seconds a role/status change may take to apply in every worker
+
+
+def _forget_user(user_id: str) -> None:
+    _USER_CACHE.pop(user_id, None)
+
 
 async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> dict:
     if not creds or not creds.credentials:
@@ -280,16 +269,18 @@ async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depen
         raise HTTPException(status_code=401, detail="Token expired")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
-    # Fast path: use user data embedded in JWT (avoids DB hit on every request)
-    embedded = payload.get("u")
-    if embedded and embedded.get("id"):
-        if not embedded.get("is_active", True):
-            raise HTTPException(status_code=403, detail="Account deactivated")
-        return embedded
-    # Fallback: look up user in DB (old tokens without embedded data)
-    user = await sql_fetch_one(
-        f"SELECT {USER_COLS} FROM dbo.users WHERE id = ?", (payload["sub"],)
-    )
+    # 30 Nov 2026 (access-control audit): role and active status come from the DATABASE (cached 60 s), not from the
+    # copy inside the 30-day token - a deactivated / demoted user used to keep the old rights until the token expired.
+    uid = payload.get("sub")
+    hit = _USER_CACHE.get(uid)
+    if hit and hit[0] > time.monotonic():
+        user = hit[1]
+    else:
+        user = await sql_fetch_one(
+            f"SELECT {USER_COLS} FROM dbo.users WHERE id = ?", (uid,)
+        )
+        if user:
+            _USER_CACHE[uid] = (time.monotonic() + _USER_CACHE_TTL, user)
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
     if not user.get("is_active", True):
@@ -394,8 +385,6 @@ class PoojaIn(BaseModel):
     duration: str
     image: str
     scheduled_at: Optional[str] = None
-    release_from: Optional[str] = None
-    release_to: Optional[str] = None
 
 class BookingIn(BaseModel):
     pooja_id: str
@@ -408,9 +397,9 @@ class BookingIn(BaseModel):
 class VideoIn(BaseModel):
     temple_id: Optional[str] = None
     title: str
-    caption: str
+    caption: Optional[str] = ""
     video_url: str
-    thumbnail: str
+    thumbnail: Optional[str] = ""   # cover photo: uploaded image address or https link
 
 class LiveStreamIn(BaseModel):
     temple_id: str
@@ -421,6 +410,8 @@ class LiveStreamIn(BaseModel):
     is_paid_only: bool = True
     is_live: bool = True
     provider: Optional[str] = "hls"
+    thumbnail: Optional[str] = None   # banner photo: uploaded image address or https link; None = keep, "" = remove
+    pujari_id: Optional[str] = None   # assigned Pujari (admins only); None = keep, "" = remove
 
 class UserStatusIn(BaseModel):
     is_active: bool
@@ -524,8 +515,6 @@ async def _startup_init():
         "IF COL_LENGTH('dbo.temples','opening_hours') IS NULL ALTER TABLE dbo.temples ADD opening_hours NVARCHAR(200) NULL",
         "IF COL_LENGTH('dbo.poojas','duration') IS NULL ALTER TABLE dbo.poojas ADD duration NVARCHAR(50) NULL",
         "IF COL_LENGTH('dbo.poojas','scheduled_at') IS NULL ALTER TABLE dbo.poojas ADD scheduled_at DATETIME2 NULL",
-        "IF COL_LENGTH('dbo.poojas','release_from') IS NULL ALTER TABLE dbo.poojas ADD release_from DATE NULL",
-        "IF COL_LENGTH('dbo.poojas','release_to') IS NULL ALTER TABLE dbo.poojas ADD release_to DATE NULL",
         "IF COL_LENGTH('dbo.bookings','user_name') IS NULL ALTER TABLE dbo.bookings ADD user_name NVARCHAR(120) NULL",
         "IF COL_LENGTH('dbo.bookings','user_mobile') IS NULL ALTER TABLE dbo.bookings ADD user_mobile NVARCHAR(15) NULL",
         "IF COL_LENGTH('dbo.bookings','nakshatra') IS NULL ALTER TABLE dbo.bookings ADD nakshatra NVARCHAR(120) NULL",
@@ -533,6 +522,10 @@ async def _startup_init():
         "IF COL_LENGTH('dbo.bookings','razorpay_order_id') IS NULL ALTER TABLE dbo.bookings ADD razorpay_order_id NVARCHAR(100) NULL",
         "IF COL_LENGTH('dbo.videos','is_approved') IS NULL ALTER TABLE dbo.videos ADD is_approved BIT NOT NULL DEFAULT 1",
         "IF COL_LENGTH('dbo.live_streams','is_approved') IS NULL ALTER TABLE dbo.live_streams ADD is_approved BIT NOT NULL DEFAULT 1",
+        "IF COL_LENGTH('dbo.live_streams','thumbnail') IS NULL ALTER TABLE dbo.live_streams ADD thumbnail NVARCHAR(500) NULL",
+        "IF COL_LENGTH('dbo.live_streams','booking_id') IS NULL ALTER TABLE dbo.live_streams ADD booking_id NVARCHAR(64) NULL",
+        "IF COL_LENGTH('dbo.live_streams','created_by') IS NULL ALTER TABLE dbo.live_streams ADD created_by NVARCHAR(64) NULL",
+        "IF COL_LENGTH('dbo.live_streams','pujari_id') IS NULL ALTER TABLE dbo.live_streams ADD pujari_id NVARCHAR(64) NULL",
         "IF COL_LENGTH('dbo.bookings','pujari_id') IS NULL ALTER TABLE dbo.bookings ADD pujari_id NVARCHAR(50) NULL",
         "IF COL_LENGTH('dbo.bookings','pujari_amount') IS NULL ALTER TABLE dbo.bookings ADD pujari_amount FLOAT NULL",
         "IF COL_LENGTH('dbo.bookings','company_amount') IS NULL ALTER TABLE dbo.bookings ADD company_amount FLOAT NULL",
@@ -672,7 +665,7 @@ async def _startup_init():
     existing = await sql_fetch_one(
         "SELECT id, password_hash FROM dbo.users WHERE mobile = ?", (ADMIN_MOBILE,)
     )
-    if not existing:
+    if not existing and ADMIN_PASSWORD:
         await sql_execute(
             "INSERT INTO dbo.users (id, full_name, mobile, email, address, city, pincode, "
             "password_hash, role, is_active, verified, created_at) "
@@ -682,12 +675,8 @@ async def _startup_init():
              "super_admin", 1, 1, now_naive())
         )
         logger.info(f"Seeded super_admin: {ADMIN_MOBILE}")
-    else:
-        if not verify_password(ADMIN_PASSWORD, existing.get("password_hash", "")):
-            await sql_execute(
-                "UPDATE dbo.users SET password_hash = ? WHERE mobile = ?",
-                (hash_password(ADMIN_PASSWORD), ADMIN_MOBILE)
-            )
+    # 30 Nov 2026: the super admin's password is no longer reset to ADMIN_PASSWORD on every start -
+    # a password the admin set via Forgot password now stays.
 
     # Seed demo data if empty
     count = await sql_scalar("SELECT COUNT(*) AS v FROM dbo.temples")
@@ -902,10 +891,7 @@ async def me(creds: Optional[HTTPAuthorizationCredentials] = Depends(security)):
         raise HTTPException(status_code=401, detail="Token expired")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
-    # Return embedded user data if present (new tokens), otherwise fall back to DB
-    if "u" in payload:
-        return payload["u"]
-    # Legacy tokens without embedded user — hit DB once, will be replaced on next login
+    # 5 Dec 2026: always read the user from the DB (current photo, role, wallet) - the token no longer carries the photo.
     user = await sql_fetch_one(
         f"SELECT {USER_COLS} FROM dbo.users WHERE id = ?", (payload["sub"],)
     )
@@ -988,7 +974,7 @@ async def delete_temple(temple_id: str, user: dict = Depends(require_super_admin
 
 # ----------------------------- Poojas ----------------------------------------
 POOJA_COLS = ("id, temple_id, name, pooja_type AS [type], description, price, "
-              "duration, image_url AS image, scheduled_at, release_from, release_to, is_active, created_at")
+              "duration, image_url AS image, scheduled_at, is_active, created_at")
 
 @api.get("/poojas")
 async def list_poojas(temple_id: Optional[str] = None, type: Optional[str] = None):
@@ -1014,10 +1000,9 @@ async def create_pooja(data: PoojaIn, user: dict = Depends(require_admin)):
     p_id = str(uuid.uuid4())
     await sql_execute(
         "INSERT INTO dbo.poojas (id, temple_id, name, pooja_type, description, price, "
-        "duration, image_url, scheduled_at, release_from, release_to, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "duration, image_url, scheduled_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (p_id, data.temple_id, data.name, data.type, data.description,
-         data.price, data.duration, data.image, safe_parse_dt(data.scheduled_at),
-         safe_parse_date(data.release_from), safe_parse_date(data.release_to), now_naive())
+         data.price, data.duration, data.image, safe_parse_dt(data.scheduled_at), now_naive())
     )
     try:
         tokens = await _tokens_for_topic("pooja")
@@ -1035,10 +1020,9 @@ async def create_pooja(data: PoojaIn, user: dict = Depends(require_admin)):
 async def update_pooja(pooja_id: str, data: PoojaIn, user: dict = Depends(require_admin)):
     rc = await sql_execute(
         "UPDATE dbo.poojas SET temple_id=?, name=?, pooja_type=?, description=?, "
-        "price=?, duration=?, image_url=?, scheduled_at=?, release_from=?, release_to=? WHERE id=?",
+        "price=?, duration=?, image_url=?, scheduled_at=? WHERE id=?",
         (data.temple_id, data.name, data.type, data.description,
-         data.price, data.duration, data.image, safe_parse_dt(data.scheduled_at),
-         safe_parse_date(data.release_from), safe_parse_date(data.release_to), pooja_id)
+         data.price, data.duration, data.image, safe_parse_dt(data.scheduled_at), pooja_id)
     )
     if rc == 0:
         raise HTTPException(404, "Pooja not found")
@@ -1062,32 +1046,33 @@ BOOKING_COLS = ("id, user_id, user_name, user_mobile, pooja_id, pooja_name, pooj
                 "(SELECT TOP 1 full_name FROM dbo.users u2 WHERE u2.id = dbo.bookings.pujari_id) AS pujari_name, "
                 "(SELECT TOP 1 mobile FROM dbo.users u3 WHERE u3.id = dbo.bookings.pujari_id) AS pujari_mobile")
 
+def _ist_naive(v):
+    """Pooja/booking time as India wall-clock (naive). Accepts datetime or ISO text; None if unreadable."""
+    if v is None or v == "":
+        return None
+    try:
+        d = v if isinstance(v, datetime) else datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+    except Exception:
+        return None
+    if d.tzinfo is not None:
+        d = d.astimezone(timezone(timedelta(hours=5, minutes=30))).replace(tzinfo=None)
+    return d
+
 @api.post("/bookings")
 async def create_booking(data: BookingIn, user: dict = Depends(get_current_user)):
     pooja = await sql_fetch_one(
-        "SELECT id, temple_id, name, pooja_type AS [type], price, scheduled_at, release_from, release_to "
-        "FROM dbo.poojas WHERE id = ?",
+        "SELECT id, temple_id, name, pooja_type AS [type], price, scheduled_at FROM dbo.poojas WHERE id = ?",
         (data.pooja_id,)
     )
     if not pooja:
         raise HTTPException(404, "Pooja not found")
-
-    release_from = to_date_value(pooja.get("release_from"))
-    release_to = to_date_value(pooja.get("release_to"))
-    chosen_schedule = data.scheduled_at or pooja.get("scheduled_at")
-
-    if not pooja.get("scheduled_at"):
-        if not release_from or not release_to:
-            raise HTTPException(400, "Booking schedule not released by super admin yet")
-        if not chosen_schedule:
-            raise HTTPException(400, "Please select a released pooja date and time")
-
-        chosen_date = to_date_value(chosen_schedule)
-        if not chosen_date:
-            raise HTTPException(400, "Invalid scheduled date/time")
-        if chosen_date < release_from or chosen_date > release_to:
-            raise HTTPException(400, "Selected date is not in released schedule")
-
+    ist_now = now_naive() + timedelta(hours=5, minutes=30)
+    fixed_at = _ist_naive(pooja.get("scheduled_at"))
+    if fixed_at and fixed_at < ist_now:
+        raise HTTPException(400, "The date for this pooja is over. A new date will be announced soon.")
+    chosen_at = _ist_naive(data.scheduled_at)
+    if not fixed_at and chosen_at and chosen_at.date() < ist_now.date():
+        raise HTTPException(400, "Please choose today or a later date for this pooja.")
     b_id = str(uuid.uuid4())
     # Create real Razorpay order if credentials are available
     order_id = None
@@ -1110,7 +1095,7 @@ async def create_booking(data: BookingIn, user: dict = Depends(get_current_user)
          pooja["name"], pooja["type"], pooja["temple_id"], pooja["price"],
          data.devotee_name, data.gotra, data.nakshatra, data.notes,
          "pending_payment", "pending", order_id,
-            chosen_schedule, now_naive())
+         data.scheduled_at or pooja.get("scheduled_at"), now_naive())
     )
     return await sql_fetch_one(f"SELECT {BOOKING_COLS} FROM dbo.bookings WHERE id = ?", (b_id,))
 
@@ -1122,13 +1107,18 @@ async def confirm_payment(data: PaymentConfirmIn, user: dict = Depends(get_curre
     )
     if not booking:
         raise HTTPException(404, "Booking not found")
-    # Verify Razorpay signature when present (real Razorpay order, not null)
+    # Already paid: return it as is (a repeated confirm must not change anything)
+    if (booking.get("payment_status") or "") == "paid":
+        return booking
+    # A booking with a price is marked paid ONLY with a Razorpay payment whose signature
+    # matches the order stored for this booking (never on the app's word alone).
     rzp_order_id = booking.get("razorpay_order_id") or ""
     is_real_razorpay_order = bool(rzp_order_id) and rzp_order_id.startswith("order_") and len(rzp_order_id) <= 25
-    if (RAZORPAY_ENABLED and _rzp_client
-            and data.razorpay_signature
-            and data.razorpay_payment_id
-            and is_real_razorpay_order):
+    if float(booking.get("amount") or 0) > 0:
+        if not (RAZORPAY_ENABLED and _rzp_client):
+            raise HTTPException(503, "Online payment is not available right now. Please try again later.")
+        if not (is_real_razorpay_order and data.razorpay_payment_id and data.razorpay_signature):
+            raise HTTPException(400, "Payment not completed. Please pay with Razorpay to confirm this booking.")
         try:
             _rzp_client.utility.verify_payment_signature({
                 "razorpay_order_id": rzp_order_id,
@@ -1213,8 +1203,9 @@ async def create_video(data: VideoIn, user: dict = Depends(require_poojari_or_ad
     await sql_execute(
         "INSERT INTO dbo.videos (id, temple_id, title, caption, url, thumbnail, is_approved, created_at) "
         "VALUES (?,?,?,?,?,?,?,?)",
-        (v_id, data.temple_id, data.title, data.caption, data.video_url, data.thumbnail, is_approved, now_naive())
+        (v_id, data.temple_id, data.title, data.caption or "", data.video_url, _stream_thumb(data.thumbnail) or "", is_approved, now_naive())
     )
+    await _keep_stream_thumb("video:" + v_id, _stream_thumb(data.thumbnail))
     if is_approved:
         try:
             tokens = await _tokens_for_topic("video")
@@ -1235,6 +1226,18 @@ async def approve_video(video_id: str, user: dict = Depends(require_super_admin)
         raise HTTPException(404, "Video not found")
     return {"ok": True}
 
+@api.put("/videos/{video_id}")
+async def update_video(video_id: str, data: VideoIn, user: dict = Depends(require_admin)):
+    """Super Admin edits a reel (title, caption, link, cover photo, temple)."""
+    thumb = _stream_thumb(data.thumbnail) or ""
+    rc = await sql_execute(
+        "UPDATE dbo.videos SET temple_id=?, title=?, caption=?, url=?, thumbnail=? WHERE id=?",
+        (data.temple_id, data.title, data.caption or "", data.video_url, thumb, video_id))
+    if rc == 0:
+        raise HTTPException(404, "Video not found")
+    await _keep_stream_thumb("video:" + video_id, thumb)
+    return await sql_fetch_one(f"SELECT {VIDEO_COLS} FROM dbo.videos WHERE id = ?", (video_id,))
+
 @api.delete("/videos/{video_id}")
 async def delete_video(video_id: str, user: dict = Depends(require_admin)):
     await sql_execute("DELETE FROM dbo.videos WHERE id = ?", (video_id,))
@@ -1242,7 +1245,94 @@ async def delete_video(video_id: str, user: dict = Depends(require_admin)):
 
 # ----------------------------- Live Streams ----------------------------------
 STREAM_COLS = ("id, temple_id, pooja_id, title, description, stream_url, channel_name, "
-               "provider, is_paid_only, is_live, is_approved, created_at")
+               "provider, is_paid_only, is_live, is_approved, thumbnail, booking_id, pujari_id, created_at")
+
+
+async def _with_stream_names(rows):
+    """Add pujari_name and pooja_name to live stream rows (one query each, not per row)."""
+    rows = [dict(r) for r in rows]
+    pids = sorted({r["pujari_id"] for r in rows if r.get("pujari_id")})
+    qids = sorted({r["pooja_id"] for r in rows if r.get("pooja_id")})
+    pujaris, poojas = {}, {}
+    if pids:
+        marks = ",".join("?" * len(pids))
+        for u in await sql_fetch_all(f"SELECT id, full_name FROM dbo.users WHERE id IN ({marks})", tuple(pids)):
+            pujaris[u["id"]] = u.get("full_name") or ""
+    if qids:
+        marks = ",".join("?" * len(qids))
+        for p in await sql_fetch_all(f"SELECT id, name FROM dbo.poojas WHERE id IN ({marks})", tuple(qids)):
+            poojas[p["id"]] = p.get("name") or ""
+    for r in rows:
+        r["pujari_name"] = pujaris.get(r.get("pujari_id")) or None
+        r["pooja_name"] = poojas.get(r.get("pooja_id")) or None
+    return rows
+
+
+async def _valid_stream_pujari(pujari_id: Optional[str]) -> Optional[str]:
+    """'' / None -> no Pujari; otherwise it must be an active Pujari account."""
+    pujari_id = (pujari_id or "").strip()
+    if not pujari_id:
+        return None
+    u = await sql_fetch_one("SELECT id, role, is_active FROM dbo.users WHERE id = ?", (pujari_id,))
+    if not u or u.get("role") != "poojari" or not u.get("is_active"):
+        raise HTTPException(400, "Choose an active Pujari")
+    return u["id"]
+
+
+async def _valid_stream_pooja(pooja_id: Optional[str], temple_id: Optional[str]) -> Optional[str]:
+    pooja_id = (pooja_id or "").strip()
+    if not pooja_id:
+        return None
+    p = await sql_fetch_one("SELECT id, temple_id FROM dbo.poojas WHERE id = ?", (pooja_id,))
+    if not p or (temple_id and p.get("temple_id") and p["temple_id"] != temple_id):
+        raise HTTPException(400, "Choose a Pooja of this temple")
+    return p["id"]
+
+# A booking live stream (pujari goes live for one booking) is private: only the devotee who
+# booked it, the assigned pujari and admins may see or watch it.
+PRIVATE_STREAM_SQL = "(booking_id IS NOT NULL OR channel_name LIKE 'book[_]%')"
+
+def _is_private_stream(s: dict) -> bool:
+    return bool(s.get("booking_id")) or str(s.get("channel_name") or "").startswith("book_")
+
+async def _stream_booking(s: dict) -> Optional[dict]:
+    bid = s.get("booking_id")
+    if bid:
+        return await sql_fetch_one("SELECT id, user_id, pujari_id FROM dbo.bookings WHERE id = ?", (bid,))
+    ch = str(s.get("channel_name") or "")
+    if ch.startswith("book_") and len(ch) == 17:
+        b = await sql_fetch_one(
+            "SELECT TOP 1 id, user_id, pujari_id FROM dbo.bookings WHERE LEFT(REPLACE(id,'-',''),12) = ?", (ch[5:],))
+        if b:
+            try:
+                await sql_execute("UPDATE dbo.live_streams SET booking_id = ? WHERE id = ? AND booking_id IS NULL", (b["id"], s["id"]))
+            except Exception:
+                pass
+        return b
+    return None
+
+async def _can_watch_stream(s: dict, user: Optional[dict]) -> bool:
+    if not _is_private_stream(s):
+        return True
+    if not user:
+        return False
+    if user.get("role") in ("admin", "super_admin"):
+        return True
+    b = await _stream_booking(s)
+    if not b:
+        return False
+    return user.get("id") in (b.get("user_id"), b.get("pujari_id"))
+
+def _user_from_creds(creds: Optional[HTTPAuthorizationCredentials]) -> Optional[dict]:
+    if not creds or not creds.credentials:
+        return None
+    try:
+        payload = jwt.decode(creds.credentials, JWT_SECRET, algorithms=[JWT_ALG])
+    except Exception:
+        return None
+    u = payload.get("u") or {}
+    uid = u.get("id") or payload.get("sub")
+    return {"id": uid, "role": u.get("role") or payload.get("role", "")} if uid else None
 
 @api.get("/live-streams")
 async def list_live_streams(
@@ -1252,6 +1342,14 @@ async def list_live_streams(
     rows = await sql_fetch_all(
         f"SELECT TOP 100 {STREAM_COLS} FROM dbo.live_streams WHERE is_live = 1 {approved_clause}"
     )
+    viewer = _user_from_creds(creds)
+    if any(_is_private_stream(s) for s in rows):
+        kept = []
+        for s in rows:
+            if await _can_watch_stream(s, viewer):
+                kept.append(s)
+        rows = kept
+    rows = await _with_stream_names(rows)
     if privileged:
         return rows
     # Non-privileged caller: hide paid-only streams unless devotee has a paid booking in that temple
@@ -1275,6 +1373,11 @@ async def list_live_streams(
         pass
     return [s for s in rows if (not s.get("is_paid_only")) or s.get("temple_id") in paid_temple_ids]
 
+@api.get("/payments/config")
+async def payments_config():
+    # Public Razorpay Key ID (never the secret) so the app/site needs no rebuild when keys change.
+    return {"razorpay_key_id": os.getenv("RAZORPAY_KEY_ID") if RAZORPAY_ENABLED else None}
+
 @api.get("/live-streams/config")
 async def live_stream_config():
     return {
@@ -1282,11 +1385,52 @@ async def live_stream_config():
         "agora_app_id": get_agora_app_id() if agora_is_configured() else None,
     }
 
+# Some temple pages (e.g. sai.org.in) refuse to be shown inside other sites but publish an open
+# HLS stream whose signed address changes. Read the current address from the official page.
+_PLAY_URL_CACHE: dict = {}
+_PLAY_URL_HOSTS = ("sai.org.in", "somnath.org", "shrikashivishwanath.org")
+
+async def _resolve_play_url(page_url: str):
+    try:
+        from urllib.parse import urlparse
+        host = (urlparse(page_url).hostname or "").lower()
+        if not any(host == h or host.endswith("." + h) for h in _PLAY_URL_HOSTS):
+            return None
+        now = time.time()
+        hit = _PLAY_URL_CACHE.get(page_url)
+        if hit and hit[1] > now:
+            return hit[0]
+        import httpx, json as _json
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}) as c:
+            r = await c.get(page_url)
+        text = r.text if r.status_code == 200 else ""
+        # Official pages that embed today's YouTube live video (first one on the page is the main darshan).
+        ym = re.search(r'youtube(?:-nocookie)?\.com/embed/([A-Za-z0-9_-]{11})', text)
+        if ym and ym.group(1) != "live_stream":
+            url = "https://www.youtube.com/watch?v=" + ym.group(1)
+            _PLAY_URL_CACHE[page_url] = (url, now + 600)
+            return url
+        m = re.search(r'"newurl"\s*:\s*("(?:[^"\\]|\\.)*")', text)
+        url = _json.loads(m.group(1)) if m else None
+        if not url or not url.startswith("https://") or ".m3u8" not in url:
+            _PLAY_URL_CACHE[page_url] = (None, now + 60)
+            return None
+        em = re.search(r"[?&]e=(\d+)", url)
+        until = min(now + 600, int(em.group(1)) - 120) if em else now + 300
+        _PLAY_URL_CACHE[page_url] = (url, max(until, now + 30))
+        return url
+    except Exception as e:
+        logger.warning("play url lookup failed: %s", type(e).__name__)
+        return None
+
 @api.get("/live-streams/{stream_id}")
 async def get_live_stream(stream_id: str, user: dict = Depends(get_current_user)):
     s = await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (stream_id,))
     if not s:
         raise HTTPException(404, "Live stream not found")
+    if not await _can_watch_stream(s, user):
+        raise HTTPException(403, "This live pooja can be watched only by the devotee who booked it.")
     if s.get("is_paid_only") and user["role"] == "devotee":
         has_paid = await sql_fetch_one(
             "SELECT TOP 1 id FROM dbo.bookings WHERE user_id = ? AND temple_id = ? AND payment_status = ?",
@@ -1294,7 +1438,38 @@ async def get_live_stream(stream_id: str, user: dict = Depends(get_current_user)
         )
         if not has_paid:
             raise HTTPException(403, "Live stream available only for paid devotees of this temple. Book any pooja to unlock.")
+    s = (await _with_stream_names([s]))[0]
+    s["play_url"] = await _resolve_play_url(s.get("stream_url") or "")
     return s
+
+@api.get("/live-streams/{stream_id}/jitsi-join")
+async def jitsi_join(stream_id: str, user: dict = Depends(get_current_user)):
+    """Short-lived pass for our own Jitsi server: only the booking's devotee, its pujari and admins get one."""
+    s = await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (stream_id,))
+    if not s or s.get("provider") != "jitsi":
+        raise HTTPException(404, "Live pooja not found")
+    if not s.get("is_live"):
+        raise HTTPException(410, "This live pooja has ended.")
+    if not await _can_watch_stream(s, user):
+        raise HTTPException(403, "This live pooja can be watched only by the devotee who booked it.")
+    url = str(s.get("stream_url") or "")
+    b = await _stream_booking(s)
+    is_host = user.get("role") in ("admin", "super_admin") or (b is not None and user.get("id") == b.get("pujari_id"))
+    out = {"url": url, "role": "pujari" if is_host else "devotee", "jwt": None}
+    if JITSI_APP_ID and JITSI_APP_SECRET and url.startswith(JITSI_BASE + "/"):
+        rec = await sql_fetch_one("SELECT full_name FROM dbo.users WHERE id = ?", (user["id"],)) or {}
+        now = datetime.now(timezone.utc)
+        payload = {
+            "aud": "jitsi", "iss": JITSI_APP_ID, "sub": _jitsi_domain(),
+            "room": url.rsplit("/", 1)[-1],
+            "iat": int(now.timestamp()), "nbf": int(now.timestamp()) - 30,
+            "exp": int((now + timedelta(hours=4)).timestamp()),
+            "context": {"user": {"id": user["id"], "name": rec.get("full_name") or ("Pujari" if is_host else "Devotee"),
+                                  "moderator": is_host}},
+            "moderator": is_host,
+        }
+        out["jwt"] = jwt.encode(payload, JITSI_APP_SECRET, algorithm="HS256")
+    return out
 
 @api.patch("/live-streams/{stream_id}/approve")
 async def approve_live_stream(stream_id: str, user: dict = Depends(require_super_admin)):
@@ -1303,20 +1478,41 @@ async def approve_live_stream(stream_id: str, user: dict = Depends(require_super
         raise HTTPException(404, "Stream not found")
     return {"ok": True}
 
+def _stream_thumb(v: Optional[str]) -> Optional[str]:
+    """Banner photo for a live stream: an uploaded image (/api/puja-library/images/..) or an https link."""
+    v = (v or "").strip()
+    if not v:
+        return None
+    if (v.startswith("/api/puja-library/images/") and len(v) <= 200) or (v.startswith("https://") and len(v) <= 500):
+        return v
+    raise HTTPException(400, "Banner: please upload the photo again")
+
+async def _keep_stream_thumb(stream_id: str, thumb: Optional[str]):
+    """Uploaded photos not attached to anything are cleaned up after a day; mark this one as used."""
+    if thumb and thumb.startswith("/api/puja-library/images/"):
+        try:
+            await sql_execute("UPDATE dbo.puja_images SET vidhanam_id=? WHERE id=? AND vidhanam_id IS NULL",
+                              ("stream:" + stream_id, thumb.rsplit("/", 1)[-1][:64]))
+        except Exception as e:
+            logger.warning("stream banner keep failed: %s", e)
+
 @api.post("/live-streams")
 async def create_live_stream(data: LiveStreamIn, user: dict = Depends(require_poojari_or_admin)):
     s_id = str(uuid.uuid4())
     # Poojari uploads require super_admin approval; admin uploads are auto-approved
     is_approved = 0 if user["role"] == "poojari" else 1
+    pujari_id = user["id"] if user["role"] == "poojari" else await _valid_stream_pujari(data.pujari_id)
+    pooja_id = await _valid_stream_pooja(data.pooja_id, data.temple_id)
     await sql_execute(
         "INSERT INTO dbo.live_streams (id, temple_id, pooja_id, title, stream_url, channel_name, "
-        "provider, is_paid_only, is_live, is_approved, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (s_id, data.temple_id, data.pooja_id, data.title, data.stream_url,
+        "provider, is_paid_only, is_live, is_approved, thumbnail, created_at, created_by, pujari_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (s_id, data.temple_id, pooja_id, data.title, data.stream_url,
          data.channel_name, data.provider, 1 if data.is_paid_only else 0,
-         1 if data.is_live else 0, is_approved, now_naive())
+         1 if data.is_live else 0, is_approved, _stream_thumb(data.thumbnail), now_naive(), user["id"], pujari_id)
     )
-    result = {"id": s_id, **data.dict(), "created_at": to_iso(now_utc())}
-    if data.is_live:
+    await _keep_stream_thumb(s_id, _stream_thumb(data.thumbnail))
+    result = {"id": s_id, **data.dict(), "pujari_id": pujari_id, "pooja_id": pooja_id, "created_at": to_iso(now_utc())}
+    if data.is_live and is_approved:  # unapproved (pujari) streams must not notify every devotee
         try:
             tokens = await _tokens_for_topic("live")
             fire_and_forget_push(
@@ -1331,16 +1527,39 @@ async def create_live_stream(data: LiveStreamIn, user: dict = Depends(require_po
 
 @api.put("/live-streams/{stream_id}")
 async def update_live_stream(stream_id: str, data: LiveStreamIn, user: dict = Depends(require_poojari_or_admin)):
-    prev = await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (stream_id,))
+    prev = await sql_fetch_one(f"SELECT {STREAM_COLS}, created_by FROM dbo.live_streams WHERE id = ?", (stream_id,))
+    if not prev:
+        raise HTTPException(404, "Live stream not found")
+    approved = 1 if prev.get("is_approved", True) else 0
+    if user["role"] == "poojari":
+        # A pujari may edit only streams they created or the private stream of a booking assigned to them.
+        own = bool(prev.get("created_by")) and prev.get("created_by") == user["id"]
+        own = own or (bool(prev.get("pujari_id")) and prev.get("pujari_id") == user["id"])  # assigned Pujari
+        if not own and prev.get("booking_id"):
+            b = await sql_fetch_one("SELECT pujari_id FROM dbo.bookings WHERE id = ?", (prev["booking_id"],))
+            own = bool(b) and b.get("pujari_id") == user["id"]
+        if not own:
+            raise HTTPException(404, "Live stream not found")
+        if not prev.get("booking_id"):
+            approved = 0  # a changed public stream needs super-admin approval again
+    thumb = prev.get("thumbnail") if data.thumbnail is None else _stream_thumb(data.thumbnail)
+    if user["role"] == "poojari" or data.pujari_id is None or data.pujari_id == prev.get("pujari_id"):
+        pujari_id = prev.get("pujari_id")  # a Pujari cannot reassign; None / unchanged = keep
+    else:
+        pujari_id = await _valid_stream_pujari(data.pujari_id)
+    pooja_id = prev.get("pooja_id") if data.pooja_id == prev.get("pooja_id") else await _valid_stream_pooja(data.pooja_id, data.temple_id)
     await sql_execute(
         "UPDATE dbo.live_streams SET temple_id=?, pooja_id=?, title=?, stream_url=?, "
-        "channel_name=?, provider=?, is_paid_only=?, is_live=? WHERE id=?",
-        (data.temple_id, data.pooja_id, data.title, data.stream_url,
+        "channel_name=?, provider=?, is_paid_only=?, is_live=?, thumbnail=?, is_approved=?, pujari_id=? WHERE id=?",
+        (data.temple_id, pooja_id, data.title, data.stream_url,
          data.channel_name, data.provider, 1 if data.is_paid_only else 0,
-         1 if data.is_live else 0, stream_id)
+         1 if data.is_live else 0, thumb, approved, pujari_id, stream_id)
     )
+    await _keep_stream_thumb(stream_id, thumb)
     updated = await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (stream_id,))
-    if updated and updated.get("is_live") and prev and not prev.get("is_live"):
+    updated = (await _with_stream_names([updated]))[0] if updated else updated
+    if (updated and updated.get("is_live") and not prev.get("is_live")
+            and updated.get("is_approved") and not updated.get("booking_id")):  # never broadcast private / unapproved
         try:
             tokens = await _tokens_for_topic("live")
             fire_and_forget_push(
@@ -1366,6 +1585,8 @@ async def get_live_stream_token(stream_id: str, data: AgoraTokenIn, user: dict =
     stream = await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (stream_id,))
     if not stream:
         raise HTTPException(404, "Stream not found")
+    if not await _can_watch_stream(stream, user):
+        raise HTTPException(403, "This live pooja can be watched only by the devotee who booked it.")
     role = (data.role or "subscriber").lower()
     if role == "publisher" and user.get("role") not in ("admin", "super_admin", "poojari"):
         raise HTTPException(403, "Only pujaris and admins can publish (broadcast)")
@@ -1398,6 +1619,7 @@ async def set_user_status(user_id: str, data: UserStatusIn, user: dict = Depends
     if target["role"] == "super_admin":
         raise HTTPException(400, "Cannot deactivate super admin")
     await sql_execute("UPDATE dbo.users SET is_active = ? WHERE id = ?", (1 if data.is_active else 0, user_id))
+    _forget_user(user_id)
     return {"ok": True, "is_active": data.is_active}
 
 @api.put("/users/{user_id}/role")
@@ -1410,6 +1632,7 @@ async def set_user_role(user_id: str, role: str, user: dict = Depends(require_su
     if target["role"] == "super_admin":
         raise HTTPException(400, "Cannot change super admin role")
     await sql_execute("UPDATE dbo.users SET role = ? WHERE id = ?", (role, user_id))
+    _forget_user(user_id)
     return {"ok": True, "role": role}
 
 class ResetPasswordIn(BaseModel):
@@ -1422,6 +1645,43 @@ class ResetPasswordOtpIn(BaseModel):
     mobile: str
     otp: str
     new_password: str
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+_PW_FAILS: dict = {}   # user id -> [first_fail_monotonic, count]
+
+
+@api.post("/auth/change-password")
+async def change_password(data: ChangePasswordIn, user: dict = Depends(get_current_user)):
+    """5 Dec 2026: signed-in user changes own password (pujaris must do this after the
+    temporary WhatsApp password). 5 wrong current passwords -> wait 15 minutes."""
+    uid = user["id"]
+    f = _PW_FAILS.get(uid)
+    if f and time.monotonic() - f[0] > 900:
+        _PW_FAILS.pop(uid, None); f = None
+    if f and f[1] >= 5:
+        raise HTTPException(429, "Too many wrong attempts. Please try again after 15 minutes.")
+    new = data.new_password or ""
+    if len(new) < 6:
+        raise HTTPException(400, "New password must be at least 6 characters")
+    if len(new) > 128:
+        raise HTTPException(400, "New password is too long")
+    row = await sql_fetch_one("SELECT password_hash FROM dbo.users WHERE id = ?", (uid,))
+    if not row or not verify_password(data.current_password or "", row.get("password_hash") or ""):
+        f = _PW_FAILS.setdefault(uid, [time.monotonic(), 0]); f[1] += 1
+        raise HTTPException(400, "Current password is wrong")
+    if data.current_password == new:
+        raise HTTPException(400, "New password must be different from the current one")
+    await sql_execute(
+        "UPDATE dbo.users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+        (hash_password(new), uid))
+    _PW_FAILS.pop(uid, None)
+    _forget_user(uid)
+    return {"ok": True, "message": "Password changed"}
+
 
 @api.post("/auth/forgot-password")
 async def forgot_password(data: ForgotPasswordIn):
@@ -1470,7 +1730,7 @@ async def reset_password_otp(data: ResetPasswordOtpIn):
     if not data.new_password or len(data.new_password) < 6:
         raise HTTPException(400, "Password must be at least 6 characters")
     await sql_execute(
-        "UPDATE dbo.users SET password_hash = ? WHERE mobile = ?",
+        "UPDATE dbo.users SET password_hash = ?, must_change_password = 0 WHERE mobile = ?",
         (hash_password(data.new_password), mobile)
     )
     await otp_delete(mobile, 'reset')
@@ -1563,7 +1823,7 @@ async def get_notifications(user: dict = Depends(get_current_user)):
     # Recent live streams (last 7 days, approved)
     streams = await sql_fetch_all(
         "SELECT TOP 10 id, title, created_at FROM dbo.live_streams "
-        "WHERE is_approved = 1 AND created_at >= DATEADD(day, -7, GETUTCDATE()) ORDER BY created_at DESC"
+        f"WHERE is_approved = 1 AND NOT {PRIVATE_STREAM_SQL} AND created_at >= DATEADD(day, -7, GETUTCDATE()) ORDER BY created_at DESC"
     )
     for s in streams:
         rows.append({
@@ -1759,7 +2019,7 @@ class CreatePujariIn(BaseModel):
     city: Optional[str] = None
 
 @api.post("/admin/create-pujari")
-async def create_pujari(data: CreatePujariIn, user: dict = Depends(require_admin)):
+async def create_pujari(data: CreatePujariIn, user: dict = Depends(require_super_admin)):  # pujari accounts: Super Admin only
     mobile = data.mobile.strip()
     existing = await sql_fetch_one("SELECT id FROM dbo.users WHERE mobile = ?", (mobile,))
     if existing:
@@ -1846,16 +2106,52 @@ async def pujari_bookings(user: dict = Depends(require_poojari_or_admin)):
         (user["id"],)
     )
 
+class StartLiveIn(BaseModel):
+    youtube_url: Optional[str] = None
+    provider: Optional[str] = None   # "jitsi" = free private Jitsi Meet room for this booking
+
+JITSI_BASE = os.getenv("JITSI_BASE_URL", "https://meet.jit.si").rstrip("/")
+
+JITSI_APP_ID = os.getenv("JITSI_APP_ID", "")
+JITSI_APP_SECRET = os.getenv("JITSI_APP_SECRET", "")
+
+def _jitsi_domain() -> str:
+    return JITSI_BASE.split("://", 1)[-1].split("/", 1)[0]
+
+def _new_jitsi_room_url() -> str:
+    # Unguessable room name per booking (only the devotee and pujari get the link).
+    return f"{JITSI_BASE}/SriPoojaHomam-{secrets.token_hex(10)}"
+
+_YT_ID_RE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|live/|embed/|shorts/|video/)|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+def _youtube_watch_url(url: str) -> Optional[str]:
+    """Any YouTube / YouTube Studio link -> https://www.youtube.com/watch?v=ID (None if not YouTube)."""
+    m = _YT_ID_RE.search((url or "").strip())
+    return f"https://www.youtube.com/watch?v={m.group(1)}" if m else None
+
 @api.post("/pujari/start-live/{booking_id}")
-async def pujari_start_live(booking_id: str, user: dict = Depends(require_poojari_or_admin)):
-    """Create (or return existing) Agora live stream for a pujari's assigned booking."""
+async def pujari_start_live(booking_id: str, data: Optional[StartLiveIn] = None, user: dict = Depends(require_poojari_or_admin)):
+    """Start the private live for a pujari's assigned booking: a YouTube Live link (free) or the Agora camera."""
     booking = await sql_fetch_one(
-        "SELECT id, pooja_id, pooja_name, devotee_name, temple_id "
+        "SELECT id, pooja_id, pooja_name, devotee_name, temple_id, user_id, status, payment_status, pujari_paid, completed_at "
         "FROM dbo.bookings WHERE id = ? AND pujari_id = ?",
         (booking_id, user["id"])
     )
     if not booking:
         raise HTTPException(404, "Booking not found or not assigned to you")
+    if booking.get("completed_at") or booking.get("pujari_paid") or booking.get("status") == "completed":
+        raise HTTPException(400, "This pooja is already completed, so it cannot go live again.")
+    if booking.get("payment_status") != "paid":
+        raise HTTPException(400, "The devotee has not paid for this pooja yet.")
+    yt_raw = (data.youtube_url if data else None) or ""
+    yt_url = _youtube_watch_url(yt_raw) if yt_raw.strip() else None
+    if yt_raw.strip() and not yt_url:
+        raise HTTPException(400, "Please paste a YouTube link (for example https://youtu.be/XXXXXXXXXXX).")
+    use_jitsi = (data.provider or "").lower() == "jitsi" if data else False
+    if not yt_url:
+        # Agora is not used: every live without a YouTube link is a free private Jitsi room
+        # (older app versions send no body and get Jitsi too).
+        use_jitsi = True
 
     channel_name = f"book_{booking_id.replace('-', '')[:12]}"
 
@@ -1865,10 +2161,18 @@ async def pujari_start_live(booking_id: str, user: dict = Depends(require_poojar
         (channel_name,)
     )
     if existing:
-        # Re-mark as live in case it was stopped
-        await sql_execute("UPDATE dbo.live_streams SET is_live = 1 WHERE id = ?", (existing["id"],))
-        existing["is_live"] = True
-        return existing
+        # Re-mark as live in case it was stopped; switch to the YouTube link / Jitsi room when asked
+        if use_jitsi and not yt_url:
+            room = existing.get("stream_url") if existing.get("provider") == "jitsi" and str(existing.get("stream_url") or "").startswith(JITSI_BASE) else _new_jitsi_room_url()
+            await sql_execute("UPDATE dbo.live_streams SET is_live = 1, provider = 'jitsi', stream_url = ?, booking_id = ISNULL(booking_id, ?) WHERE id = ?",
+                              (room, booking_id, existing["id"]))
+            return await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (existing["id"],))
+        if yt_url:
+            await sql_execute("UPDATE dbo.live_streams SET is_live = 1, provider = 'youtube', stream_url = ?, booking_id = ISNULL(booking_id, ?) WHERE id = ?",
+                              (yt_url, booking_id, existing["id"]))
+            return await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (existing["id"],))
+        await sql_execute("UPDATE dbo.live_streams SET is_live = 1, provider = 'agora', booking_id = ISNULL(booking_id, ?) WHERE id = ?", (booking_id, existing["id"]))
+        return await sql_fetch_one(f"SELECT {STREAM_COLS} FROM dbo.live_streams WHERE id = ?", (existing["id"],))
 
     s_id = str(uuid.uuid4())
     title = f"Live Pooja: {booking.get('pooja_name', 'Pooja')} — {booking.get('devotee_name', 'Devotee')}"
@@ -1876,12 +2180,15 @@ async def pujari_start_live(booking_id: str, user: dict = Depends(require_poojar
 
     await sql_execute(
         "INSERT INTO dbo.live_streams (id, temple_id, pooja_id, title, stream_url, channel_name, "
-        "provider, is_paid_only, is_live, is_approved, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (s_id, temple_id, booking.get("pooja_id"), title, "", channel_name,
-         "agora", 0, 1, 1, now_naive())
+        "provider, is_paid_only, is_live, is_approved, booking_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (s_id, temple_id, booking.get("pooja_id"), title,
+         yt_url or (_new_jitsi_room_url() if use_jitsi else ""), channel_name,
+         "youtube" if yt_url else ("jitsi" if use_jitsi else "agora"), 0, 1, 1, booking_id, now_naive())
     )
     try:
-        tokens = await _tokens_for_topic("live")
+        # private: only the devotee who booked this pooja is told
+        trows = await sql_fetch_all("SELECT TOP 20 token FROM dbo.push_tokens WHERE user_id = ?", (booking.get("user_id"),)) if booking.get("user_id") else []
+        tokens = [r["token"] for r in trows if r.get("token")]
         fire_and_forget_push(
             tokens,
             title=f"\U0001f534 LIVE — {title}",
@@ -1937,10 +2244,15 @@ async def complete_booking(booking_id: str, data: CompleteBookingIn, user: dict 
     if b.get("pujari_paid"):
         raise HTTPException(400, "Already completed")
     pujari_amt = float(b.get("pujari_amount") or 0)
-    await sql_execute(
-        "UPDATE dbo.bookings SET status='completed', completed_at=?, completion_video_url=?, pujari_paid=1 WHERE id=?",
+    changed = await sql_execute(
+        "UPDATE dbo.bookings SET status='completed', completed_at=?, completion_video_url=?, pujari_paid=1 "
+        "WHERE id=? AND ISNULL(pujari_paid, 0) = 0 AND payment_status = 'paid'",
         (now_naive(), data.video_url, booking_id)
     )
+    if not changed:
+        raise HTTPException(400, "Already completed")
+    # The pooja is over: stop showing its private live stream as LIVE.
+    await sql_execute("UPDATE dbo.live_streams SET is_live = 0 WHERE booking_id = ? AND is_live = 1", (booking_id,))
     if b.get("pujari_id") and pujari_amt > 0:
         await sql_execute(
             "UPDATE dbo.users SET wallet_balance = ISNULL(wallet_balance, 0) + ? WHERE id = ?",
@@ -2045,48 +2357,20 @@ async def admin_mark_payout(pujari_id: str, data: PayoutMarkIn, user: dict = Dep
     return {"ok": True, "paid_amount": total, "pujari_name": pujari.get("full_name") if pujari else ""}
 
 # ----------------------------- Admin broadcast notification ------------------
-BROADCAST_AUDIENCE_ROLES = {
-    "devotee": ["devotee"],
-    "poojari": ["poojari"],
-    "admin": ["admin", "super_admin"],
-    "hotel_manager": ["hotel_manager"],
-}
-
 class BroadcastNotifIn(BaseModel):
     title: str
     body: str
     url: Optional[str] = "/(tabs)/index"
-    image: Optional[str] = None
-    audience: Optional[str] = "all"  # 'all' | 'devotee' | 'poojari' | 'admin' | 'hotel_manager'
 
 @api.post("/admin/broadcast-notification")
 async def admin_broadcast_notification(data: BroadcastNotifIn, user: dict = Depends(require_admin)):
-    """Send a push notification to registered devices, optionally filtered by role."""
-    audience = (data.audience or "all").strip().lower()
-    if audience == "all":
-        rows = await sql_fetch_all("SELECT TOP 5000 token FROM dbo.push_tokens")
-    else:
-        roles = BROADCAST_AUDIENCE_ROLES.get(audience)
-        if not roles:
-            raise HTTPException(400, "Invalid audience")
-        placeholders = ",".join("?" for _ in roles)
-        rows = await sql_fetch_all(
-            f"SELECT TOP 5000 pt.token FROM dbo.push_tokens pt "
-            f"JOIN dbo.users u ON u.id = pt.user_id "
-            f"WHERE u.role IN ({placeholders})",
-            tuple(roles),
-        )
+    """Send a push notification to ALL registered devices."""
+    rows = await sql_fetch_all("SELECT TOP 5000 token FROM dbo.push_tokens")
     tokens = [r["token"] for r in rows if r.get("token")]
     if not tokens:
-        return {"ok": False, "sent": 0, "reason": "no tokens registered for this audience"}
-    image = (data.image or "").strip() or None
-    if image and not image.lower().startswith("https://"):
-        raise HTTPException(400, "Image must be a public HTTPS URL")
-    result = await send_expo_push(
-        tokens, title=data.title, body=data.body,
-        data={"url": data.url or "/(tabs)/index"}, image=image,
-    )
-    return {"ok": True, "total_tokens": len(tokens), "audience": audience, **result}
+        return {"ok": False, "sent": 0, "reason": "no tokens registered"}
+    result = await send_expo_push(tokens, title=data.title, body=data.body, data={"url": data.url or "/(tabs)/index"})
+    return {"ok": True, "total_tokens": len(tokens), **result}
 
 # ----------------------------- Notification Prefs ----------------------------
 class NotifPrefsIn(BaseModel):
@@ -2307,6 +2591,12 @@ async def create_room_category(data: RoomCategoryIn, user: dict = Depends(requir
 
 @api.put("/room-categories/{cat_id}")
 async def update_room_category(cat_id: str, data: RoomCategoryIn, user: dict = Depends(require_hotel_manager_or_admin)):
+    if user["role"] == "hotel_manager":
+        own = await sql_fetch_one(
+            "SELECT rc.id FROM dbo.room_categories rc JOIN dbo.accommodation_properties p ON p.id = rc.property_id "
+            "WHERE rc.id = ? AND p.manager_id = ?", (cat_id, user["id"]))
+        if not own:
+            raise HTTPException(403, "Room category not in your property")
     await sql_execute(
         "UPDATE dbo.room_categories SET name=?, description=?, price_per_night=?, capacity=?, "
         "total_rooms=?, amenities=?, images=? WHERE id=?",
@@ -2458,11 +2748,20 @@ async def confirm_accom_payment(data: AccomPaymentConfirmIn, user: dict = Depend
     if not booking:
         raise HTTPException(404, "Booking not found")
 
-    if RAZORPAY_ENABLED and data.razorpay_signature:
+    # Already paid: do nothing again (rooms must not be counted twice)
+    if (booking.get("payment_status") or "") == "paid":
+        return {"ok": True, "status": booking.get("status") or "confirmed"}
+    # Paid ONLY with a Razorpay payment signed for the order stored on this booking
+    if float(booking.get("amount") or 0) > 0:
+        stored_order = booking.get("razorpay_order_id") or ""
+        if not (RAZORPAY_ENABLED and _rzp_client):
+            raise HTTPException(503, "Online payment is not available right now. Please try again later.")
+        if not (stored_order.startswith("order_") and data.razorpay_payment_id and data.razorpay_signature):
+            raise HTTPException(400, "Payment not completed. Please pay with Razorpay to confirm this booking.")
         import hmac, hashlib as _hl
-        msg = f"{data.razorpay_order_id}|{data.razorpay_payment_id}"
+        msg = f"{stored_order}|{data.razorpay_payment_id}"
         sig = hmac.new(os.getenv("RAZORPAY_KEY_SECRET", "").encode(), msg.encode(), _hl.sha256).hexdigest()
-        if sig != data.razorpay_signature:
+        if not hmac.compare_digest(sig, data.razorpay_signature):
             raise HTTPException(400, "Payment signature verification failed")
 
     await sql_execute(
@@ -2672,6 +2971,27 @@ async def save_platform_settings(request: Request, user: dict = Depends(require_
 
 
 # Public endpoint — returns settings without auth so frontend can read them
+@api.get("/app-version")
+async def app_version():
+    """Small public check the Android app makes at start: is there a newer version on Play Store?
+    Set in Admin -> Platform Settings -> App Update (appLatestVersionCode / appMinVersionCode / appUpdateMessage)."""
+    rows = await sql_fetch_all(
+        "SELECT setting_key, setting_value FROM dbo.platform_settings "
+        "WHERE setting_key IN ('appLatestVersionCode', 'appMinVersionCode', 'appUpdateMessage')")
+    v = {r["setting_key"]: str(r["setting_value"] or "").strip().strip('"') for r in rows}
+    def num(x):
+        try:
+            return int(float(x))
+        except Exception:
+            return 0
+    return {
+        "latest_version_code": num(v.get("appLatestVersionCode")),
+        "min_version_code": num(v.get("appMinVersionCode")),
+        "message": v.get("appUpdateMessage") or "A new version of Sri Pooja Homam is available with improvements and fixes.",
+        "store_url": "https://play.google.com/store/apps/details?id=com.aatreyainfotech.sripoojahomam",
+        "package": "com.aatreyainfotech.sripoojahomam",
+    }
+
 @api.get("/platform-settings")
 async def public_platform_settings():
     """Public read of platform settings (no auth required)."""
@@ -2685,6 +3005,50 @@ async def public_platform_settings():
         except Exception:
             result[k] = v
     return result
+
+
+# ----------------------------- Puja Vidhanam library -------------------------
+from puja_library import build_router as _build_puja_library_router  # noqa: E402
+api.include_router(_build_puja_library_router(sql_fetch_one, sql_fetch_all, sql_execute, _get_conn, require_super_admin))
+from pujari_applications import build_router as _build_pujari_apps_router  # noqa: E402
+api.include_router(_build_pujari_apps_router(sql_fetch_one, sql_fetch_all, sql_execute, require_super_admin, hash_password))
+from reports import build_router as _build_reports_router  # noqa: E402
+api.include_router(_build_reports_router(sql_fetch_one, sql_fetch_all, require_super_admin,
+                                         lambda: _rzp_client if RAZORPAY_ENABLED else None, 1 - COMPANY_PERCENTAGE))
+
+
+# Razorpay keys: Super Admin can change them in Platform Settings -> Razorpay (no restart needed).
+def _rzp_apply(key_id: str, secret: str) -> None:
+    global _rzp_client, RAZORPAY_ENABLED
+    os.environ["RAZORPAY_KEY_ID"] = key_id or ""
+    os.environ["RAZORPAY_KEY_SECRET"] = secret or ""
+    client = None
+    if key_id and secret:
+        try:
+            import razorpay as _rzp_mod
+            client = _rzp_mod.Client(auth=(key_id, secret))
+        except Exception as e:  # noqa: BLE001
+            logger.error("Razorpay client could not be created: %s", type(e).__name__)
+    _rzp_client = client
+    RAZORPAY_ENABLED = client is not None
+
+
+from razorpay_settings import build as _build_rzp_settings  # noqa: E402
+_rzp_settings_router, _rzp_maybe_refresh = _build_rzp_settings(
+    sql_fetch_one, sql_execute, require_super_admin, _rzp_apply, JWT_SECRET)
+api.include_router(_rzp_settings_router)
+
+_RZP_PATHS = ("/bookings", "/accommodation", "/payments", "/admin/reports")
+
+
+@app.middleware("http")
+async def _rzp_keys_refresh(request, call_next):
+    if any(p in request.url.path for p in _RZP_PATHS):
+        try:
+            await _rzp_maybe_refresh()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Razorpay key refresh skipped: %s", type(e).__name__)
+    return await call_next(request)
 
 
 # ----------------------------- Wire up ---------------------------------------

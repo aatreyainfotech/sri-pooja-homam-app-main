@@ -364,10 +364,10 @@ export default function PropertyDetail() {
           </View>
         </LinearGradient>
         <View style={[styles.loading, { paddingHorizontal: 32 }]}>
-          <Ionicons name="lock-closed" size={54} color="#9A4130" style={{ marginBottom: 16 }} />
+          <Ionicons name="lock-closed" size={54} color="#8E2B2B" style={{ marginBottom: 16 }} />
           <Text style={[styles.loadingText, { fontWeight: '800', fontSize: 18, marginBottom: 8, textAlign: 'center' }]}>Super Admin Only</Text>
           <Text style={[styles.loadingText, { textAlign: 'center', opacity: 0.7 }]}>Room Categories can only be managed by a super admin. Please contact your administrator.</Text>
-          <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 22, backgroundColor: '#7A3020', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 }}>
+          <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 22, backgroundColor: '#7A2424', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 }}>
             <Text style={{ color: '#fff', fontWeight: '700' }}>Go Back</Text>
           </TouchableOpacity>
         </View>

@@ -16,6 +16,8 @@ const IS_WEB = Platform.OS === 'web';
 
 export default function ForgotPassword() {
   const router = useRouter();
+  // Back: previous page if there is one, else (opened directly / refreshed) the page before this step.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/login' as any));
   const [mobile, setMobile]   = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -60,7 +62,7 @@ export default function ForgotPassword() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
 
         {/* Back button */}
-        <TouchableOpacity onPress={() => router.back()} style={w.backBtn}>
+        <TouchableOpacity onPress={goBack} style={w.backBtn}>
           <Ionicons name="chevron-back" size={22} color="rgba(255,255,255,0.7)" />
           <Text style={w.backTxt}>Back</Text>
         </TouchableOpacity>
@@ -99,7 +101,7 @@ export default function ForgotPassword() {
               style={{ marginBottom: theme.spacing.md }}
             />
 
-            <TouchableOpacity onPress={() => router.back()} style={w.backLink}>
+            <TouchableOpacity onPress={goBack} style={w.backLink}>
               <Ionicons name="arrow-back-outline" size={14} color={theme.colors.secondary} />
               <Text style={w.backLinkTxt}>Back to Sign In</Text>
             </TouchableOpacity>
@@ -116,7 +118,9 @@ const w = StyleSheet.create({
   rootWeb:    { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as any,
   rootMobile: { flex: 1 },
 
+  // zIndex: the centred card (marginTop -60) was drawn over the button and swallowed clicks
   backBtn: {
+    position: 'relative', zIndex: 10, alignSelf: 'flex-start',
     flexDirection: 'row', alignItems: 'center', gap: 4,
     padding: 20, paddingTop: IS_WEB ? 28 : 16,
   },
@@ -129,8 +133,8 @@ const w = StyleSheet.create({
 
   iconWrap: {
     width: 72, height: 72, borderRadius: 36,
-    backgroundColor: 'rgba(212,175,55,0.1)',
-    borderWidth: 1.5, borderColor: 'rgba(212,175,55,0.3)',
+    backgroundColor: 'rgba(212,166,74,0.1)',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.3)',
     alignItems: 'center', justifyContent: 'center', marginBottom: 24,
   },
 
@@ -152,7 +156,7 @@ const w = StyleSheet.create({
   backLinkTxt: { color: theme.colors.secondary, fontSize: 14, fontWeight: '600' },
 
   copy: {
-    color: 'rgba(212,175,55,0.25)', fontSize: 11,
+    color: 'rgba(212,166,74,0.25)', fontSize: 11,
     marginTop: 28, textAlign: 'center',
   },
 });

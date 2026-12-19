@@ -9,11 +9,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, apiError } from '../../src/services/api';
 import OtpInput from '../../src/components/ui/OtpInput';
 
-const GOLD   = '#C9922A';
+const GOLD   = '#D4A64A';
 const IS_WEB = Platform.OS === 'web';
 
 export default function ResetPasswordOtp() {
   const router = useRouter();
+  // Back: previous page if there is one, else (opened directly / refreshed) the page before this step.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/forgot-password' as any));
   const { mobile, otp_mock } = useLocalSearchParams<{ mobile: string; otp_mock: string }>();
   const [otp, setOtp]         = useState(['', '', '', '', '', '']);
   const [newPw, setNewPw]     = useState('');
@@ -75,7 +77,7 @@ export default function ResetPasswordOtp() {
 
   return (
     <LinearGradient
-      colors={['#C9922A', '#7A3020', '#3D1408', '#120805']}
+      colors={['#D4A64A', '#7A2424', '#5B1717', '#240808']}
       locations={[0, 0.3, 0.6, 1]}
       start={[0, 0]} end={[1, 1]}
       style={IS_WEB ? w.rootWeb : w.rootMobile}
@@ -89,7 +91,7 @@ export default function ResetPasswordOtp() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
 
         {/* Back button */}
-        <TouchableOpacity onPress={() => router.back()} style={w.backBtn}>
+        <TouchableOpacity onPress={goBack} style={w.backBtn}>
           <Ionicons name="chevron-back" size={22} color="rgba(255,255,255,0.7)" />
           <Text style={w.backTxt}>Back</Text>
         </TouchableOpacity>
@@ -114,7 +116,7 @@ export default function ResetPasswordOtp() {
             {/* New password */}
             <Text style={[w.label, { marginTop: 20 }]}>NEW PASSWORD</Text>
             <View style={[w.inputWrap, pwFocused && w.inputWrapFocused]}>
-              <Ionicons name="lock-closed-outline" size={19} color={pwFocused ? GOLD : 'rgba(212,175,55,0.5)'} />
+              <Ionicons name="lock-closed-outline" size={19} color={pwFocused ? GOLD : 'rgba(212,166,74,0.5)'} />
               <TextInput
                 value={newPw}
                 onChangeText={setNewPw}
@@ -171,7 +173,9 @@ const w = StyleSheet.create({
   rootWeb:    { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as any,
   rootMobile: { flex: 1 },
 
+  // zIndex: the centred card (marginTop -60) was drawn over the button and swallowed clicks
   backBtn: {
+    position: 'relative', zIndex: 10, alignSelf: 'flex-start',
     flexDirection: 'row', alignItems: 'center', gap: 4,
     padding: 20, paddingTop: IS_WEB ? 28 : 16,
   },
@@ -184,8 +188,8 @@ const w = StyleSheet.create({
 
   iconWrap: {
     width: 72, height: 72, borderRadius: 36,
-    backgroundColor: 'rgba(212,175,55,0.1)',
-    borderWidth: 1.5, borderColor: 'rgba(212,175,55,0.3)',
+    backgroundColor: 'rgba(212,166,74,0.1)',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.3)',
     alignItems: 'center', justifyContent: 'center', marginBottom: 24,
   },
 
@@ -202,25 +206,25 @@ const w = StyleSheet.create({
   formCard: {
     width: '100%', maxWidth: IS_WEB ? 440 : undefined,
     backgroundColor: 'rgba(20,3,3,0.7)',
-    borderWidth: 1, borderColor: 'rgba(212,175,55,0.14)',
+    borderWidth: 1, borderColor: 'rgba(212,166,74,0.14)',
     borderRadius: 20, padding: 28,
     ...(IS_WEB ? { backdropFilter: 'blur(10px)', boxShadow: '0 8px 40px rgba(0,0,0,0.6)' } as any : {}),
   },
 
-  label: { fontSize: 10, fontWeight: '800', color: 'rgba(212,175,55,0.5)', letterSpacing: 1.5, marginBottom: 10 },
+  label: { fontSize: 10, fontWeight: '800', color: 'rgba(212,166,74,0.5)', letterSpacing: 1.5, marginBottom: 10 },
 
   inputWrap: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1.5, borderColor: 'rgba(212,175,55,0.18)',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.18)',
     borderRadius: 14, paddingHorizontal: 16, paddingVertical: 2, marginBottom: 16,
     ...(IS_WEB ? { transition: 'border-color 0.2s, background 0.2s' } as any : {}),
   },
   inputWrapFocused: IS_WEB ? {
-    borderColor: 'rgba(212,175,55,0.7)',
-    backgroundColor: 'rgba(212,175,55,0.06)',
-    boxShadow: '0 0 0 3px rgba(212,175,55,0.08)',
-  } as any : { borderColor: '#C9922A' },
+    borderColor: 'rgba(212,166,74,0.7)',
+    backgroundColor: 'rgba(212,166,74,0.06)',
+    boxShadow: '0 0 0 3px rgba(212,166,74,0.08)',
+  } as any : { borderColor: '#D4A64A' },
   input: {
     flex: 1, paddingVertical: 14, fontSize: 15, color: '#FFF8F0',
     ...(IS_WEB ? { outlineStyle: 'none', outlineWidth: 0 } as any : {}),
@@ -238,10 +242,10 @@ const w = StyleSheet.create({
 
   resendBtn: { alignItems: 'center', paddingVertical: 6 },
   resendTxt: { color: GOLD, fontSize: 13, fontWeight: '600' },
-  resendDisabled: { color: 'rgba(212,175,55,0.3)' },
+  resendDisabled: { color: 'rgba(212,166,74,0.3)' },
 
   copy: {
-    color: 'rgba(212,175,55,0.25)', fontSize: 11,
+    color: 'rgba(212,166,74,0.25)', fontSize: 11,
     marginTop: 28, textAlign: 'center',
   },
 });

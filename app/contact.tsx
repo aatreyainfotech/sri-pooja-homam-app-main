@@ -2,6 +2,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform,
   Linking, useWindowDimensions, TextInput,
 } from 'react-native';
+import { FD } from '../src/constants/theme';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,14 +10,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import WebFooter from '../src/components/WebFooter';
 
-const GOLD = '#C9922A';
-const SAFFRON = '#8B3520';
+const GOLD = '#D4A64A';
+const SAFFRON = '#7A2424';
 const IS_WEB = Platform.OS === 'web';
 
 const CONTACTS = [
   {
     icon: 'call-outline', label: 'Phone', value: '+91 86442 97366',
-    action: () => Linking.openURL('tel:+918644297366'), color: '#7A3020',
+    action: () => Linking.openURL('tel:+918644297366'), color: '#7A2424',
   },
   {
     icon: 'logo-whatsapp', label: 'WhatsApp', value: '+91 83090 67121',
@@ -24,11 +25,11 @@ const CONTACTS = [
   },
   {
     icon: 'mail-outline', label: 'Email', value: 'info@sripoojahomam.com',
-    action: () => Linking.openURL('mailto:info@sripoojahomam.com'), color: '#A67A1E',
+    action: () => Linking.openURL('mailto:info@sripoojahomam.com'), color: '#B88A35',
   },
   {
     icon: 'time-outline', label: 'Support Hours', value: 'Mon–Sat, 9 AM – 7 PM IST',
-    action: undefined, color: '#C9922A',
+    action: undefined, color: '#D4A64A',
   },
 ];
 
@@ -65,14 +66,14 @@ export default function ContactPage() {
   if (IS_WEB) {
     return (
       <View style={{ flex: 1, backgroundColor: '#FFF8E7', ...(Platform.OS === 'web' ? { overflowY: 'auto' } as any : {}) }}>
-        <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={s.hero}>
+        <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={s.hero}>
           <Text style={s.heroOm}>ॐ</Text>
           <View style={{ maxWidth: innerW, alignSelf: 'center', width: '100%', paddingHorizontal: 24 }}>
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
               <Ionicons name="chevron-back" size={18} color="rgba(255,255,255,0.7)" />
               <Text style={s.backText}>Back</Text>
             </TouchableOpacity>
-            <Text style={s.heroTitle}>Contact Us</Text>
+            <Text style={[s.heroTitle, FD]}>Contact Us</Text>
             <Text style={s.heroSub}>We're here to help with your spiritual journey — reach us on WhatsApp, phone, or email.</Text>
           </View>
         </LinearGradient>
@@ -81,7 +82,7 @@ export default function ContactPage() {
           <View style={{ flexDirection: 'row', gap: 40, flexWrap: 'wrap' }}>
             {/* Left: contact info + social */}
             <View style={{ flex: 1, minWidth: 280 }}>
-              <Text style={s.sectionTitle}>Get in Touch</Text>
+              <Text style={[s.sectionTitle, FD]}>Get in Touch</Text>
               <View style={{ marginTop: 24, gap: 16 }}>
                 {CONTACTS.map((c) => (
                   <TouchableOpacity
@@ -100,14 +101,14 @@ export default function ContactPage() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: '#7A6A5A', fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' }}>{c.label}</Text>
-                      <Text style={{ color: '#4A2C2A', fontSize: 16, fontWeight: '700', marginTop: 2 }}>{c.value}</Text>
+                      <Text style={{ color: '#4A2C2A', fontSize: 15, fontWeight: '700', marginTop: 2, wordBreak: 'break-word' } as any}>{c.value}</Text>
                     </View>
                     {c.action && <Ionicons name="arrow-forward" size={18} color={c.color} />}
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={[s.sectionTitle, { marginTop: 36, fontSize: 20 }]}>Follow Us</Text>
+              <Text style={[s.sectionTitle, FD, { marginTop: 36, fontSize: 20 }]}>Follow Us</Text>
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 18, flexWrap: 'wrap' }}>
                 {SOCIAL.map((soc) => (
                   <TouchableOpacity
@@ -129,7 +130,7 @@ export default function ContactPage() {
 
             {/* Right: form + FAQs */}
             <View style={{ flex: 1.3, minWidth: 320 }}>
-              <Text style={s.sectionTitle}>Send a Message</Text>
+              <Text style={[s.sectionTitle, FD]}>Send a Message</Text>
               <View style={{
                 backgroundColor: '#fff', borderRadius: 20, padding: 28, marginTop: 24,
                 borderWidth: 1, borderColor: 'rgba(230,126,34,0.15)',
@@ -176,7 +177,7 @@ export default function ContactPage() {
                 )}
               </View>
 
-              <Text style={[s.sectionTitle, { marginTop: 40, fontSize: 22 }]}>Frequently Asked Questions</Text>
+              <Text style={[s.sectionTitle, FD, { marginTop: 40, fontSize: 22 }]}>Frequently Asked Questions</Text>
               <View style={{ marginTop: 20, gap: 12 }}>
                 {FAQS.map((faq) => (
                   <View key={faq.q} style={{ backgroundColor: '#fff', borderRadius: 14, padding: 18, borderWidth: 1, borderColor: 'rgba(230,126,34,0.12)' }}>
@@ -198,7 +199,7 @@ export default function ContactPage() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#FFF8E7' }} edges={['top']}>
-      <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={{ paddingBottom: 20 }}>
+      <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={{ paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8 }}>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="chevron-back" size={26} color="#fff" />
@@ -240,9 +241,9 @@ const s = StyleSheet.create({
   heroOm: { position: 'absolute', right: 0, top: -20, fontSize: 260, color: 'rgba(255,255,255,0.04)', fontWeight: '400' } as any,
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 20, alignSelf: 'flex-start' },
   backText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  heroTitle: { color: '#fff', fontSize: 48, fontWeight: '900', lineHeight: 56 },
+  heroTitle: { color: '#fff', fontSize: 48, fontWeight: '700', lineHeight: 56 },
   heroSub: { color: 'rgba(255,255,255,0.72)', fontSize: 17, marginTop: 10, maxWidth: 520, lineHeight: 27 },
-  sectionTitle: { color: '#4A2C2A', fontSize: 26, fontWeight: '900', borderLeftWidth: 4, borderLeftColor: SAFFRON, paddingLeft: 14 },
+  sectionTitle: { color: '#4A2C2A', fontSize: 26, fontWeight: '700', borderLeftWidth: 4, borderLeftColor: SAFFRON, paddingLeft: 14 },
   label: { fontSize: 11, fontWeight: '700', color: '#7A6A5A', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.8 },
   input: {
     borderWidth: 1.5, borderColor: 'rgba(230,126,34,0.25)', borderRadius: 12,

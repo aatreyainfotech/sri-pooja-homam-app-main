@@ -8,8 +8,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../src/services/api';
-import { theme, palette } from '../../src/constants/theme';
+import { theme, palette, FD } from '../../src/constants/theme';
 import ResponsiveContainer from '../../src/components/ui/ResponsiveContainer';
+import { EmptyState, IS_WEB, useBp } from '../../src/components/web/ds';
 
 export default function TempleDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -18,6 +19,8 @@ export default function TempleDetail() {
   const [temple, setTemple] = useState<any>(null);
   const [poojas, setPoojas] = useState<any[]>([]);
   const [filter, setFilter] = useState<'all' | 'pooja' | 'homam'>('all');
+  const { W } = useBp();
+  const wide = IS_WEB && W >= 900;
 
   useEffect(() => {
     (async () => {
@@ -46,7 +49,15 @@ export default function TempleDetail() {
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.bannerWrap}>
-          {!!temple.banner && <Image source={{ uri: temple.banner }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+          {!!temple.banner && (IS_WEB ? (
+            <>
+              {/* Temple banners are posters: show the whole poster over a blurred copy */}
+              <Image source={{ uri: temple.banner }} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]} resizeMode="cover" blurRadius={24} />
+              <Image source={{ uri: temple.banner }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+            </>
+          ) : (
+            <Image source={{ uri: temple.banner }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ))}
           <LinearGradient colors={['rgba(0,0,0,0.3)', 'transparent', 'rgba(45,27,25,0.9)']} style={StyleSheet.absoluteFill} />
           <SafeAreaView style={styles.bannerSafe} edges={['top']}>
             <TouchableOpacity testID="temple-back-btn" onPress={() => safeBack('/(tabs)/temples')} style={styles.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -57,7 +68,7 @@ export default function TempleDetail() {
             <View style={styles.logoWrap}>
               {!!temple.logo && <Image source={{ uri: temple.logo }} style={[StyleSheet.absoluteFill, { borderRadius: 30 }]} resizeMode="cover" />}
             </View>
-            <Text style={styles.templeName}>{temple.name}</Text>
+            <Text style={[styles.templeName, FD]}>{temple.name}</Text>
             <View style={styles.row}>
               <Ionicons name="location" size={14} color={theme.colors.secondary} />
               <Text style={styles.loc}>{temple.location}</Text>
@@ -65,7 +76,7 @@ export default function TempleDetail() {
           </View>
         </View>
 
-        <ResponsiveContainer maxWidth={900} style={styles.content}>
+        <ResponsiveContainer maxWidth={1100} style={styles.content}>
           <View style={styles.deityCard}>
             <Text style={styles.deityLabel}>PRESIDING DEITY</Text>
             <Text style={styles.deity}>🕉 {temple.deity}</Text>
@@ -91,18 +102,30 @@ export default function TempleDetail() {
             ))}
           </View>
 
+          {filtered.length === 0 && (
+            <EmptyState
+              icon="flower-outline"
+              title={poojas.length === 0 ? 'No poojas published yet' : `No ${filter}s at this temple`}
+              sub={poojas.length === 0 ? 'This temple has not published online sevas yet. Explore other temples to book a pooja.' : 'Try another filter to see the other sevas.'}
+              action={poojas.length === 0 ? { label: 'Browse all temples', onPress: () => router.push('/(tabs)/temples' as any) } : { label: 'Show all', onPress: () => setFilter('all') }}
+            />
+          )}
+
+          <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 16 } : undefined}>
           {filtered.map((p) => (
             <TouchableOpacity
               key={p.id}
               testID={`temple-pooja-${p.id}`}
               activeOpacity={0.9}
               onPress={() => router.push(`/book-pooja/${p.id}`)}
-              style={styles.poojaCard}
+              style={[styles.poojaCard, wide && { width: '48.8%', marginBottom: 0 }]}
             >
-              <View style={styles.poojaImgWrap}>
-                {!!p.image && <Image source={{ uri: p.image }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
+              {!!p.image && (
+                <View style={styles.poojaImgWrap}>
+                  <Image source={{ uri: p.image }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                </View>
+              )}
+              <View style={{ marginTop: p.image ? 12 : 0 }}>
                 <View style={typeTagStyle(p.type)}>
                   <Text style={styles.typeTagText}>{p.type === 'homam' ? '🔥 HOMAM' : '🌸 POOJA'}</Text>
                 </View>
@@ -119,6 +142,7 @@ export default function TempleDetail() {
               </View>
             </TouchableOpacity>
           ))}
+          </View>
         </ResponsiveContainer>
       </ScrollView>
     </View>
@@ -127,7 +151,7 @@ export default function TempleDetail() {
 
 const styles: any = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  bannerWrap: { height: 320, position: 'relative', backgroundColor: theme.colors.primaryDark },
+  bannerWrap: { height: IS_WEB ? 380 : 320, position: 'relative', backgroundColor: theme.colors.primaryDark, overflow: 'hidden' },
   bannerSafe: { position: 'absolute', top: 0, left: 0, right: 0, padding: theme.spacing.sm + 4 },
   backBtn: {
     width: 40, height: 40, borderRadius: theme.radius.lg,
@@ -146,8 +170,8 @@ const styles: any = StyleSheet.create({
 
   content: { padding: theme.spacing.lg },
   deityCard: {
-    backgroundColor: 'rgba(212,175,55,0.12)', padding: theme.spacing.md, borderRadius: theme.radius.md,
-    borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)', marginBottom: theme.spacing.lg,
+    backgroundColor: 'rgba(212,166,74,0.12)', padding: theme.spacing.md, borderRadius: theme.radius.md,
+    borderWidth: 1, borderColor: 'rgba(212,166,74,0.35)', marginBottom: theme.spacing.lg,
   },
   deityLabel: { fontSize: 10, fontWeight: '800', color: theme.colors.secondaryDark, letterSpacing: 1.5 },
   deity: { fontSize: 18, fontWeight: '700', color: theme.colors.primary, marginTop: 4 },
@@ -162,10 +186,11 @@ const styles: any = StyleSheet.create({
   filterTextActive: { color: '#fff' },
 
   poojaCard: {
-    flexDirection: 'row', backgroundColor: '#fff', padding: theme.spacing.sm + 4, borderRadius: theme.radius.lg,
+    flexDirection: 'column', backgroundColor: '#fff', padding: theme.spacing.sm + 4, borderRadius: theme.radius.lg,
     borderWidth: 1, borderColor: theme.colors.border, marginBottom: theme.spacing.sm + 4,
   },
-  poojaImgWrap: { width: 100, height: 130, borderRadius: theme.radius.md, backgroundColor: palette.creamDeep, overflow: 'hidden' },
+  // Full-width 3:1 banner on top, so the pooja photo's text is not cut off
+  poojaImgWrap: { width: '100%', aspectRatio: 3, borderRadius: theme.radius.md, backgroundColor: palette.creamDeep, overflow: 'hidden' },
   typeTagText: { fontSize: 9, fontWeight: '800', letterSpacing: 1, color: theme.colors.primary },
   poojaName: { fontSize: 15, fontWeight: '700', color: theme.colors.text },
   poojaDesc: { fontSize: 12, color: theme.colors.textMuted, marginTop: 2, lineHeight: 16 },
@@ -182,6 +207,6 @@ const styles: any = StyleSheet.create({
 
 const typeTagStyle = (type: string) => ({
   alignSelf: 'flex-start' as const,
-  backgroundColor: type === 'homam' ? '#FFF3E0' : 'rgba(122,48,32,0.08)',
+  backgroundColor: type === 'homam' ? '#FFF3E0' : 'rgba(122,36,36,0.08)',
   paddingHorizontal: theme.spacing.sm, paddingVertical: 2, borderRadius: theme.radius.sm, marginBottom: 4,
 });

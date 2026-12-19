@@ -19,7 +19,7 @@ import Badge from '../../src/components/ui/Badge';
 
 const EMPTY = {
   temple_id: '', name: '', type: 'pooja', description: '', price: '', duration: '', image: '',
-  sched_date: '', sched_time: '', release_from: '', release_to: '',
+  sched_date: '', sched_time: '', release_from: '', release_to: '', booking_time_slots: '',
 };
 
 function toISOScheduled(date: string, time: string): string | null {
@@ -38,6 +38,24 @@ function toInputDate(value: string | null | undefined): string {
   if (!value) return '';
   try { return new Date(value).toISOString().slice(0, 10); }
   catch { return ''; }
+}
+
+function normalizeTimeSlotInput(value: string): string {
+  const tokens = String(value || '')
+    .split(/[,\n]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const out: string[] = [];
+  for (const token of tokens) {
+    const m = token.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) continue;
+    const h = Number(m[1]);
+    const mm = Number(m[2]);
+    if (h < 0 || h > 23 || mm < 0 || mm > 59) continue;
+    const v = `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    if (!out.includes(v)) out.push(v);
+  }
+  return out.join(',');
 }
 
 export default function ManagePoojas() {
@@ -80,6 +98,7 @@ export default function ManagePoojas() {
       ...fromISOScheduled(p.scheduled_at),
       release_from: toInputDate(p.release_from),
       release_to: toInputDate(p.release_to),
+      booking_time_slots: p.booking_time_slots || '',
     });
     setModal(true);
   };
@@ -93,6 +112,7 @@ export default function ManagePoojas() {
       Alert.alert('Invalid dates', 'From Date cannot be after To Date');
       return;
     }
+    const normalizedSlots = normalizeTimeSlotInput(form.booking_time_slots || '');
     const payload = {
       temple_id: form.temple_id || '',
       name: form.name || '',
@@ -104,6 +124,7 @@ export default function ManagePoojas() {
       scheduled_at: toISOScheduled(form.sched_date, form.sched_time),
       release_from: form.release_from || null,
       release_to: form.release_to || null,
+      booking_time_slots: normalizedSlots || null,
     };
     try {
       if (editing) await api.put(`/poojas/${editing.id}`, payload);
@@ -141,11 +162,11 @@ export default function ManagePoojas() {
       <FlatList
         data={items}
         keyExtractor={(i) => i.id}
-        contentContainerStyle={{ padding: theme.spacing.md, gap: theme.spacing.sm + 2, alignItems: 'center' }}
+        contentContainerStyle={{ padding: theme.spacing.md, gap: theme.spacing.sm + 2 }}
         renderItem={({ item }) => (
           <ResponsiveContainer maxWidth={900}>
             <Surface testID={`pmg-item-${item.id}`} elevation="sm" padding="sm" radius="lg" style={styles.card}>
-              <Image source={{ uri: item.image }} style={styles.img} resizeMode="contain" />
+              <Image source={{ uri: item.image }} style={styles.img} resizeMode="cover" />
               <View style={{ flex: 1, marginLeft: theme.spacing.sm + 4 }}>
                 <Badge label={item.type.toUpperCase()} status="neutral" size="sm" />
                 <Text style={styles.name}>{item.name}</Text>
@@ -153,6 +174,7 @@ export default function ManagePoojas() {
                 <View style={{ flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
                   <TouchableOpacity testID={`pmg-edit-${item.id}`} onPress={() => openEdit(item)} style={styles.actEdit}>
                     <Ionicons name="pencil" size={14} color={theme.colors.primary} />
+                    <Text style={styles.actEditText}>Edit</Text>
                   </TouchableOpacity>
                   <TouchableOpacity testID={`pmg-del-${item.id}`} onPress={() => remove(item)} style={[styles.actEdit, { backgroundColor: theme.statusColors.danger.bg }]}>
                     <Ionicons name="trash" size={14} color={theme.colors.danger} />
@@ -194,6 +216,13 @@ export default function ManagePoojas() {
               <ImagePickerField testID="pmg-image-input" label="Pooja Image" value={form.image} onChangeValue={(v: string) => setForm({ ...form, image: v })} />
               <DateTimeField testID="pmg-release-from-input" type="date" label="From Date" value={form.release_from || ''} onChangeValue={(v: string) => setForm({ ...form, release_from: v })} />
               <DateTimeField testID="pmg-release-to-input" type="date" label="To Date" value={form.release_to || ''} onChangeValue={(v: string) => setForm({ ...form, release_to: v })} />
+              <Input
+                testID="pmg-booking-slots-input"
+                label="Booking Time Slots (24h, comma separated)"
+                value={form.booking_time_slots || ''}
+                onChangeText={(v: string) => setForm({ ...form, booking_time_slots: v })}
+                placeholder="05:00,06:00,07:30,18:00"
+              />
               <DateTimeField
                 testID="pmg-sched-date-input"
                 type="date"
@@ -300,11 +329,13 @@ function DateTimeField({ label, value, onChangeValue, testID, type }: {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row' },
-  img: { width: 80, height: 80, borderRadius: theme.radius.sm + 4, backgroundColor: theme.colors.bgPaper },
+  card: { flexDirection: 'row', alignItems: 'center' },
+  // pooja banners are 3:1 - show them wide and filled (was an 80x80 box with the banner squeezed inside)
+  img: { width: 180, maxWidth: '40%', aspectRatio: 3, borderRadius: theme.radius.sm + 4, backgroundColor: theme.colors.bgPaper },
   name: { fontSize: 15, fontWeight: '700', color: theme.colors.text, marginTop: 2 },
   sub: { fontSize: 12, color: theme.colors.textMuted, marginTop: 2 },
-  actEdit: { backgroundColor: theme.statusColors.neutral.bg, padding: 8, borderRadius: theme.radius.sm + 2 },
+  actEdit: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: theme.statusColors.neutral.bg, paddingHorizontal: 10, paddingVertical: 6, borderRadius: theme.radius.sm + 2 },
+  actEditText: { color: theme.colors.primary, fontSize: 12, fontWeight: '700' },
 
   mhead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: theme.spacing.md, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   mcloseBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

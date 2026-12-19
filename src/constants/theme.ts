@@ -5,15 +5,15 @@ import { Platform } from 'react-native';
 // Import these named tokens instead of hard-coding hex values so the whole
 // app stays visually consistent.
 export const palette = {
-  gold: '#C9922A',        // antique gold (primary accent)
-  goldLight: '#E3B85C',
-  goldDark: '#A67A1E',
+  gold: '#D4A64A',        // antique gold (primary accent)
+  goldLight: '#E6C47A',
+  goldDark: '#B88A35',
   goldSoft: '#F2D06B',
-  maroon: '#7A3020',      // deep maroon (primary brand)
-  maroonLight: '#9A4130',
-  maroonDeep: '#3D1408',  // rich shadow maroon for gradients
-  dark: '#1A0C07',        // near-black warm base
-  cream: '#FFF8EF',       // warm ivory background
+  maroon: '#7A2424',      // deep maroon (primary brand)
+  maroonLight: '#8E2B2B',
+  maroonDeep: '#5B1717',  // rich shadow maroon for gradients
+  dark: '#240808',        // near-black warm base
+  cream: '#FFF9EF',       // warm ivory background
   creamPaper: '#FDF6EA',
   creamDeep: '#F7E9CF',
   text: '#3A2A22',        // warm dark body text
@@ -21,9 +21,25 @@ export const palette = {
   textMuted: '#8A7A6A',
   success: '#2E7D5B',
   danger: '#B22222',
-  saffron: '#8B3520',     // secondary warm accent (Home tab hero copy, etc.)
+  saffron: '#7A2424',     // legacy name: warm accent used for text/icons on light backgrounds
+  saffronBright: '#E6A23C', // true saffron: highlights, badges, gradients (not for small text on white)
+  royalMaroon: '#7A2424',
+  deepMaroon: '#5B1717',
+  ivory: '#FFF9EF',
+  ink: '#2B1414',         // headings on light backgrounds
   white: '#FFFFFF',
 };
+
+// Web font stacks (loaded from Google Fonts in app/+html.tsx). Native falls back to system fonts.
+export const fonts = {
+  display: Platform.OS === 'web' ? "'SPH Rupee', 'Playfair Display', Georgia, serif" : undefined,
+  body: Platform.OS === 'web' ? "'SPH Rupee', 'DM Sans', system-ui, sans-serif" : undefined,
+  telugu: Platform.OS === 'web' ? "'SPH Rupee', 'Noto Serif Telugu', 'DM Sans', serif" : undefined,
+};
+// Plain objects (NOT StyleSheet.create) so react-native-web renders them inline:
+// append to a style array, e.g. style={[styles.title, FD]}.
+export const FD = { fontFamily: fonts.display } as const;
+export const FT = { fontFamily: fonts.telugu } as const;
 
 export const theme = {
   colors: {
@@ -37,11 +53,11 @@ export const theme = {
     bg: palette.cream,
     bgPaper: palette.creamPaper,
     bgDark: palette.dark,
-    overlay: 'rgba(26,12,7,0.65)',
+    overlay: 'rgba(36,8,8,0.65)',
     text: palette.text,
     textSecondary: palette.textSecondary,
     textMuted: palette.textMuted,
-    border: 'rgba(122,48,32,0.18)',
+    border: 'rgba(122,36,36,0.18)',
     borderFocus: palette.maroon,
     success: palette.success,
     danger: palette.danger,
@@ -77,7 +93,7 @@ export const theme = {
   },
   shadow: {
     sm: Platform.select({
-      web: { boxShadow: '0 2px 8px rgba(61,20,8,0.10)' },
+      web: { boxShadow: '0 2px 8px rgba(91,23,23,0.10)' },
       default: {
         shadowColor: palette.maroonDeep,
         shadowOpacity: 0.1,
@@ -87,7 +103,7 @@ export const theme = {
       },
     }),
     md: Platform.select({
-      web: { boxShadow: '0 8px 24px rgba(61,20,8,0.14)' },
+      web: { boxShadow: '0 8px 24px rgba(91,23,23,0.14)' },
       default: {
         shadowColor: palette.maroonDeep,
         shadowOpacity: 0.14,
@@ -97,7 +113,7 @@ export const theme = {
       },
     }),
     lg: Platform.select({
-      web: { boxShadow: '0 20px 60px rgba(61,20,8,0.28)' },
+      web: { boxShadow: '0 20px 60px rgba(91,23,23,0.28)' },
       default: {
         shadowColor: palette.maroonDeep,
         shadowOpacity: 0.28,
@@ -125,7 +141,7 @@ export const theme = {
     warning: { bg: '#FFF3E0', text: '#E65100' },
     danger: { bg: '#FFEBEE', text: '#C62828' },
     info: { bg: '#E3F2FD', text: '#1565C0' },
-    neutral: { bg: 'rgba(122,48,32,0.08)', text: palette.textMuted },
+    neutral: { bg: 'rgba(122,36,36,0.08)', text: palette.textMuted },
   },
 };
 

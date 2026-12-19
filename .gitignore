@@ -44,3 +44,9 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Secrets and deploy bundles (never commit)
+backend/.env
+*.zip
+dist-*/
+__pycache__/

@@ -11,11 +11,33 @@ import * as Notifications from 'expo-notifications';
 import * as Font from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
-import { AppAlertHost } from '../src/components/AppAlert';
+import { FT } from '../src/constants/theme';
+import { AppAlertHost, appToast } from '../src/components/AppAlert';
 import AppLockGate from '../src/components/AppLockGate';
+import UpdateGate from '../src/components/UpdateGate';
+import BottomBar, { BarItem } from '../src/components/BottomBar';
+
+// Phone website: app-style bottom bar (same look as the Android app)
+const WEB_BAR: (BarItem & { path: string; match: (p: string) => boolean })[] = [
+  { key: 'home', label: 'Home', icon: 'home-outline', iconOn: 'home', path: '/', match: (p) => p === '/' },
+  { key: 'temples', label: 'Puja Booking', icon: 'flower-outline', iconOn: 'flower', path: '/temples',
+    match: (p) => p.startsWith('/temples') || p.startsWith('/temple/') || p.startsWith('/book-pooja') },
+  { key: 'vidhanam', label: 'Vidhanam', icon: 'book-outline', iconOn: 'book', path: '/puja-vidhanam', match: (p) => p.startsWith('/puja-vidhanam') },
+  { key: 'live', label: 'Live', icon: 'radio-outline', iconOn: 'radio', badge: true, path: '/live', match: (p) => p.startsWith('/live') },
+  { key: 'profile', label: 'Profile', icon: 'person-circle-outline', iconOn: 'person-circle', path: '/profile',
+    match: (p) => p.startsWith('/profile') || p.startsWith('/bookings') },
+];
 
 // ── Shared screen stack ────────────────────────────────────────────────────
 function AppStack() {
+  // 5 Dec 2026: a pujari signed in with the temporary WhatsApp password must set their own first.
+  const { user } = useAuth();
+  const router = useRouter();
+  const path = usePathname();
+  const mustChange = !!user?.must_change_password;
+  useEffect(() => {
+    if (mustChange && path !== '/change-password') router.replace('/change-password' as any);
+  }, [mustChange, path]);
   return (
     <Stack screenOptions={{
       headerShown: false, animation: 'fade',
@@ -33,6 +55,7 @@ function AppStack() {
       <Stack.Screen name="legal/terms" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="legal/refund" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="notification-settings" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="change-password" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="hotel-manager" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="accommodation/index" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="accommodation/[id]" options={{ animation: 'slide_from_right' }} />
@@ -41,6 +64,8 @@ function AppStack() {
       <Stack.Screen name="yatra-pass" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="blogs" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="contact" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="puja-vidhanam/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="puja-vidhanam/[slug]" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }
@@ -78,6 +103,7 @@ const MEGA_NAV: Array<{
   {
     label: 'More',
     children: [
+      { label: 'Puja Vidhanam', sub: 'Step-by-step puja procedures', route: '/puja-vidhanam' },
       { label: 'Temple Information', sub: 'History, timings & routes', route: '/(tabs)/temples' },
       { label: 'Travel Packages', sub: 'Char Dham, Jyotirlinga & more', route: '/travel-packages' },
       { label: 'Yatra Pass', sub: 'Digital pilgrim pass', route: '/yatra-pass' },
@@ -141,10 +167,24 @@ function WebNavbar() {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { width } = useWindowDimensions();
-  const isMobile = width < 768;
+  const isMobile = width < 1000; // hamburger menu on phones and tablets
+  const roomy = width >= 1200;
 
+  const pathname = usePathname() || '/';
   const go = (route: string) => { setActiveMenu(null); setMobileOpen(false); router.push(route as any); };
   const activeItem = MEGA_NAV.find(n => n.label === activeMenu);
+  // Which top-level item matches the page being viewed (for the gold underline).
+  const currentLabel = (() => {
+    const p = pathname.toLowerCase();
+    if (p === '/' || p === '/index') return 'Home';
+    if (p.startsWith('/destinations') || p.startsWith('/temple/')) return 'Destinations';
+    if (p.startsWith('/accommodation')) return 'Accommodation';
+    if (p.startsWith('/temples') || p.startsWith('/book-pooja')) return 'Puja Booking';
+    if (p.startsWith('/live')) return 'Live Darshan';
+    if (p.startsWith('/bookings')) return 'My Bookings';
+    if (['/puja-vidhanam', '/travel-packages', '/yatra-pass', '/calendar', '/blogs', '/contact'].some((x) => p.startsWith(x))) return 'More';
+    return '';
+  })();
 
   // ── Mobile navbar: brand + hamburger + slide-down menu ──────────────────
   if (isMobile) {
@@ -154,7 +194,7 @@ function WebNavbar() {
           <TouchableOpacity onPress={() => go('/(tabs)')} style={[w.brandRow, { flex: 1, marginRight: 0 }]}>
             <Image source={require('../assets/images/icon.png')} style={w.navLogo} />
             <View>
-              <Text style={w.navTelugu}>శ్రీ పూజా హోమం</Text>
+              <Text style={[w.navTelugu, FT]}>శ్రీ పూజా హోమం</Text>
               <Text style={w.navLatin}>SRI POOJA HOMAM</Text>
             </View>
           </TouchableOpacity>
@@ -164,8 +204,8 @@ function WebNavbar() {
         </View>
 
         {mobileOpen && (
-          <View style={mNav.sheet}>
-            <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
+          <View style={[mNav.sheet, Platform.OS === 'web' ? ({ position: 'absolute', top: '100%', left: 0, right: 0 } as any) : null]}>
+            <ScrollView style={{ maxHeight: Platform.OS === 'web' ? ('calc(100dvh - 190px)' as any) : 460 }} showsVerticalScrollIndicator={false}>
               <TouchableOpacity onPress={() => go('/(tabs)')} style={mNav.row}>
                 <Ionicons name="home-outline" size={17} color={GOLD} />
                 <Text style={mNav.rowText}>Home</Text>
@@ -181,7 +221,7 @@ function WebNavbar() {
                       </View>
                       {item.children.map((child) => (
                         <TouchableOpacity key={child.label} onPress={() => go(child.route)} style={[mNav.row, { paddingLeft: 20 }]}>
-                          <Ionicons name="chevron-forward" size={14} color="rgba(212,175,55,0.5)" />
+                          <Ionicons name="chevron-forward" size={14} color="rgba(212,166,74,0.5)" />
                           <View style={{ flex: 1 }}>
                             <Text style={mNav.rowText}>{child.label}</Text>
                             <Text style={mNav.rowSub}>{child.sub}</Text>
@@ -256,7 +296,7 @@ function WebNavbar() {
           <TouchableOpacity onPress={() => go('/(tabs)')} style={w.brandRow}>
             <Image source={require('../assets/images/icon.png')} style={w.navLogo} />
             <View>
-              <Text style={w.navTelugu}>శ్రీ పూజా హోమం</Text>
+              <Text style={[w.navTelugu, FT]}>శ్రీ పూజా హోమం</Text>
               <Text style={w.navLatin}>SRI POOJA HOMAM</Text>
             </View>
           </TouchableOpacity>
@@ -264,7 +304,8 @@ function WebNavbar() {
           {/* Nav links */}
           <View style={w.navLinks}>
             <TouchableOpacity onPress={() => go('/(tabs)')} style={w.navLinkWrap}>
-              <Text style={w.navLink}>Home</Text>
+              <Text style={[w.navLink, currentLabel === 'Home' && w.navLinkCurrent]}>Home</Text>
+              {currentLabel === 'Home' && <View style={w.navUnderline} />}
             </TouchableOpacity>
             {MEGA_NAV.map((item) => (
               <TouchableOpacity
@@ -275,11 +316,12 @@ function WebNavbar() {
                 {item.live && <View style={w.liveDotNav} />}
                 <Text style={[
                   w.navLink,
-                  item.live && { color: '#EF9A9A' },
-                  activeMenu === item.label && { color: GOLD },
+                  item.live && { color: '#FFB4AE' },
+                  (activeMenu === item.label || currentLabel === item.label) && w.navLinkCurrent,
                 ]}>
                   {item.label}
                 </Text>
+                {currentLabel === item.label && activeMenu !== item.label && <View style={w.navUnderline} />}
                 {item.children && (
                   <Ionicons
                     name={activeMenu === item.label ? 'chevron-up' : 'chevron-down'}
@@ -289,45 +331,52 @@ function WebNavbar() {
                 )}
               </TouchableOpacity>
             ))}
-            {user && (
-              <TouchableOpacity onPress={() => go('/(tabs)/bookings')} style={w.navLinkWrap}>
-                <Text style={w.navLink}>My Bookings</Text>
-              </TouchableOpacity>
-            )}
-            {isAdmin && (
-              <TouchableOpacity onPress={() => go('/admin')} style={w.adminPill}>
-                <Ionicons name="shield-checkmark" size={13} color="#C9922A" />
-                <Text style={w.adminLabel}>Admin CMS</Text>
-              </TouchableOpacity>
-            )}
           </View>
 
-          {/* Auth area */}
+          {/* Auth area: signed-in users get one account menu */}
           {user ? (
-            <View style={w.authRow}>
-              {isHotelMgr && (
-                <TouchableOpacity onPress={() => go('/hotel-manager')} style={w.adminPill}>
-                  <Ionicons name="business-outline" size={13} color="#C9922A" />
-                  <Text style={w.adminLabel}>My Hotel</Text>
-                </TouchableOpacity>
-              )}
-              <View style={w.userChip}>
+            <View style={[w.authRow, { position: 'relative' } as any]}>
+              <TouchableOpacity
+                onPress={() => setActiveMenu(activeMenu === '__user' ? null : '__user')}
+                style={[w.userChip, activeMenu === '__user' && { borderColor: GOLD }]}
+                accessibilityLabel={`Account menu for ${user.full_name}`}
+                {...({ 'aria-expanded': activeMenu === '__user' } as any)}
+              >
                 <View style={w.userDot}>
                   <Text style={w.userDotText}>{(user.full_name || 'U').charAt(0).toUpperCase()}</Text>
                 </View>
-                <Text style={w.userName} numberOfLines={1}>{user.full_name}</Text>
-              </View>
-              <TouchableOpacity
-                onPress={async () => { await logout(); router.replace('/(auth)/login' as any); }}
-                style={w.logoutBtn}
-              >
-                <Ionicons name="log-out-outline" size={14} color="rgba(255,255,255,0.55)" />
-                <Text style={w.logoutText}>Sign Out</Text>
+                {roomy && <Text style={w.userName} numberOfLines={1}>{user.full_name}</Text>}
+                <Ionicons name={activeMenu === '__user' ? 'chevron-up' : 'chevron-down'} size={12} color="rgba(255,255,255,0.7)" />
               </TouchableOpacity>
+              {activeMenu === '__user' && (
+                <View style={w.userMenu}>
+                  <Text style={w.userMenuName} numberOfLines={1}>{user.full_name}</Text>
+                  {[
+                    { icon: 'receipt-outline', label: 'My Bookings', route: '/(tabs)/bookings', show: true },
+                    { icon: 'person-outline', label: 'My Profile', route: '/(tabs)/profile', show: true },
+                    { icon: 'shield-checkmark-outline', label: 'Admin CMS', route: '/admin', show: isAdmin },
+                    { icon: 'business-outline', label: 'My Hotel', route: '/hotel-manager', show: isHotelMgr },
+                  ].filter((x) => x.show).map((x) => (
+                    <TouchableOpacity key={x.label} onPress={() => go(x.route)} style={w.userMenuItem}>
+                      <Ionicons name={x.icon as any} size={16} color="#7A2424" />
+                      <Text style={w.userMenuText}>{x.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <View style={w.userMenuDivider} />
+                  <TouchableOpacity
+                    onPress={async () => { setActiveMenu(null); await logout(); router.replace('/(auth)/login' as any); }}
+                    style={w.userMenuItem}
+                    accessibilityLabel="Sign out"
+                  >
+                    <Ionicons name="log-out-outline" size={16} color="#B3261E" />
+                    <Text style={[w.userMenuText, { color: '#B3261E' }]}>Sign Out</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           ) : (
             <TouchableOpacity onPress={() => go('/(auth)/login')} style={w.loginBtn}>
-              <Ionicons name="person-circle-outline" size={17} color="#C9922A" />
+              <Ionicons name="person-circle-outline" size={17} color="#3A0E0E" />
               <Text style={w.loginBtnText}>Sign In</Text>
             </TouchableOpacity>
           )}
@@ -346,7 +395,7 @@ function WebNavbar() {
                         <Text style={w.megaItemLabel}>{child.label}</Text>
                         <Text style={w.megaItemSub}>{child.sub}</Text>
                       </View>
-                      <Ionicons name="arrow-forward" size={12} color="rgba(212,175,55,0.45)" />
+                      <Ionicons name="arrow-forward" size={13} color="#B88A35" />
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -358,7 +407,7 @@ function WebNavbar() {
                         <Text style={w.megaItemLabel}>{child.label}</Text>
                         <Text style={w.megaItemSub}>{child.sub}</Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={14} color="rgba(212,175,55,0.35)" />
+                      <Ionicons name="chevron-forward" size={14} color="#B88A35" />
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -379,16 +428,21 @@ const NAV_ITEMS = [
   { label: 'Temples',           icon: 'business-outline',     route: '/admin/temples' },
   { label: 'Poojas',            icon: 'flower-outline',       route: '/admin/poojas' },
   { label: 'Live Streams',      icon: 'radio-outline',        route: '/admin/live-streams' },
-  { label: 'Videos',            icon: 'videocam-outline',     route: '/admin/videos' },
+  { label: 'Reels',            icon: 'videocam-outline',     route: '/admin/videos' },
   { label: 'Bookings',          icon: 'receipt-outline',      route: '/admin/bookings' },
   { label: 'Send Notification', icon: 'megaphone-outline',    route: '/admin/notifications' },
-  { label: 'Add Pujari',        icon: 'person-add-outline',   route: '/admin/create-pujari' },
   { label: 'Pujari Stats',      icon: 'bar-chart-outline',    route: '/admin/pujari-stats' },
   { label: 'Payouts',           icon: 'send-outline',         route: '/admin/payouts' },
   { label: 'Accommodation',     icon: 'bed-outline',          route: '/admin/properties' },
   { label: 'Platform Settings', icon: 'settings-outline',     route: '/admin/settings' },
 ];
 const SUPER_ITEMS = [
+  { label: 'All Reports',   icon: 'stats-chart-outline', route: '/admin/reports' },
+  { label: 'Payments Report', icon: 'card-outline',    route: '/admin/reports/payments' },
+  { label: 'Pujari 70% Report', icon: 'wallet-outline', route: '/admin/reports/pujari' },
+  { label: 'Puja Vidhanam', icon: 'book-outline',        route: '/admin/puja-vidhanam' },
+  { label: 'Pujari Applications', icon: 'document-text-outline', route: '/admin/pujari-applications' },
+  { label: 'Add Pujari',   icon: 'person-add-outline',   route: '/admin/create-pujari' },
   { label: 'Users',        icon: 'people-outline',       route: '/admin/users' },
   { label: 'Create Admin', icon: 'shield-outline',       route: '/admin/create-admin' },
   { label: 'WhatsApp',     icon: 'logo-whatsapp',        route: '/admin/whatsapp-test' },
@@ -401,7 +455,7 @@ function AdminSidebar() {
   const items = [...NAV_ITEMS, ...(user?.role === 'super_admin' ? SUPER_ITEMS : [])];
 
   const isActive = (route: string) =>
-    route === '/admin' ? pathname === '/admin' : pathname?.startsWith(route);
+    route === '/admin' || route === '/admin/reports' ? pathname === route : pathname?.startsWith(route);
 
   return (
     <View style={cms.sidebar}>
@@ -420,9 +474,15 @@ function AdminSidebar() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingVertical: 8 }}
       >
-        {items.map((item) => {
+        {items.map((item, i) => {
           const active = isActive(item.route);
-          return (
+          // "SUPER ADMIN" heading goes above the first Super Admin page (it was printed after them)
+          const head = user?.role === 'super_admin' && i === NAV_ITEMS.length ? (
+            <View key="super-head" style={{ paddingHorizontal: 16, marginTop: 12, marginBottom: 2 }}>
+              <Text style={cms.sectionHead}>SUPER ADMIN</Text>
+            </View>
+          ) : null;
+          return [head, (
             <TouchableOpacity
               key={item.route}
               onPress={() => router.push(item.route as any)}
@@ -432,18 +492,13 @@ function AdminSidebar() {
               <Ionicons
                 name={item.icon as any}
                 size={17}
-                color={active ? '#C9922A' : 'rgba(255,255,255,0.45)'}
+                color={active ? '#D4A64A' : 'rgba(255,255,255,0.45)'}
                 style={{ width: 22 }}
               />
               <Text style={[cms.navLabel, active && cms.navLabelActive]}>{item.label}</Text>
             </TouchableOpacity>
-          );
+          )];
         })}
-        {user?.role === 'super_admin' && (
-          <View style={{ paddingHorizontal: 16, marginTop: 8 }}>
-            <Text style={cms.sectionHead}>SUPER ADMIN</Text>
-          </View>
-        )}
       </ScrollView>
 
       <View style={cms.divider} />
@@ -484,11 +539,11 @@ function AdminTopBar() {
     <View style={cms.topBar}>
       <View style={cms.breadcrumb}>
         <Text style={cms.breadHome}>Admin</Text>
-        <Ionicons name="chevron-forward" size={13} color="rgba(212,175,55,0.4)" style={{ marginHorizontal: 5 }} />
+        <Ionicons name="chevron-forward" size={13} color="rgba(212,166,74,0.4)" style={{ marginHorizontal: 5 }} />
         <Text style={cms.breadPage}>{pageName}</Text>
       </View>
       <View style={cms.cmsBadge}>
-        <Ionicons name="shield-checkmark" size={13} color="#C9922A" />
+        <Ionicons name="shield-checkmark" size={13} color="#D4A64A" />
         <Text style={cms.cmsBadgeText}>CMS</Text>
       </View>
     </View>
@@ -500,12 +555,15 @@ export default function RootLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const respRef = useRef<any>(null);
+  const recvRef = useRef<any>(null);
   const { width: screenWidth } = useWindowDimensions();
 
   // Mobile web = browser on a small screen (phone/tablet < 768px)
   const isAdminWeb   = Platform.OS === 'web' && screenWidth >= 768 && (pathname?.startsWith('/admin') ?? false);
   const AUTH_PATHS   = ['/login', '/register', '/forgot-password', '/verify-otp', '/reset-password-otp'];
   const isAuthRoute  = Platform.OS === 'web' && AUTH_PATHS.some(p => pathname === p);
+  const showWebBar   = Platform.OS === 'web' && screenWidth < 768 && !isAuthRoute && !(pathname?.startsWith('/admin') ?? false);
+  const webBarActive = WEB_BAR.find((b) => b.match(pathname || '/'))?.key ?? null;
 
   useEffect(() => {
     Font.loadAsync({
@@ -523,13 +581,23 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
+    recvRef.current = Notifications.addNotificationReceivedListener((event) => {
+      try {
+        const title = String(event?.request?.content?.title || 'New Notification');
+        const body = String(event?.request?.content?.body || 'You have a new update.');
+        appToast(title, body, 'info');
+      } catch {}
+    });
     respRef.current = Notifications.addNotificationResponseReceivedListener((response) => {
       try {
         const url = response?.notification?.request?.content?.data?.url;
         if (typeof url === 'string' && url.length > 0) router.push(url as any);
       } catch {}
     });
-    return () => { try { respRef.current?.remove?.(); } catch {} };
+    return () => {
+      try { recvRef.current?.remove?.(); } catch {}
+      try { respRef.current?.remove?.(); } catch {}
+    };
   }, [router]);
 
   // ── 1. Native mobile app only (bottom tab bar) ─────────────────────────
@@ -545,6 +613,7 @@ export default function RootLayout() {
               <AppStack />
             </AppLockGate>
             <AppAlertHost />
+            <UpdateGate />
           </AuthProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
@@ -569,6 +638,7 @@ export default function RootLayout() {
             </View>
           </View>
           <AppAlertHost />
+          <UpdateGate />
         </AuthProvider>
       </GestureHandlerRootView>
     );
@@ -598,16 +668,29 @@ export default function RootLayout() {
           </View>
         </View>
 
+        {/* Phone website: app-style bottom bar (below the page, never covers it) */}
+        {showWebBar && (
+          <BottomBar
+            items={WEB_BAR}
+            activeKey={webBarActive}
+            onSelect={(key) => {
+              const it = WEB_BAR.find((b) => b.key === key);
+              if (it && !it.match(pathname || '/')) router.push(it.path as any);
+            }}
+          />
+        )}
+
         {/* Floating WhatsApp — fixed to viewport */}
-        <TouchableOpacity
+        {Platform.OS === 'web' && screenWidth >= 768 && <TouchableOpacity
           style={w.waFloat}
           onPress={() => Linking.openURL('https://wa.me/918309067121?text=Namaste%2C%20I%20want%20to%20book%20a%20Pooja')}
         >
           <Ionicons name="logo-whatsapp" size={26} color="#fff" />
           <Text style={w.waFloatText}>Chat</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
 
         <AppAlertHost />
+        <UpdateGate />
       </AuthProvider>
     </GestureHandlerRootView>
   );
@@ -627,41 +710,41 @@ const cms = StyleSheet.create({
   sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, paddingTop: 22 },
   sidebarLogo: {
     width: 40, height: 40, borderRadius: 10,
-    ...(Platform.OS === 'web' ? { boxShadow: '0 0 0 2px rgba(212,175,55,0.45)' } as any : {}),
+    ...(Platform.OS === 'web' ? { boxShadow: '0 0 0 2px rgba(212,166,74,0.45)' } as any : {}),
   },
-  sidebarTitle: { color: '#C9922A', fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
-  sidebarSub: { color: 'rgba(212,175,55,0.42)', fontSize: 10, letterSpacing: 1.5, marginTop: 1 },
-  divider: { height: 1, backgroundColor: 'rgba(212,175,55,0.1)', marginHorizontal: 16, marginVertical: 4 },
+  sidebarTitle: { color: '#D4A64A', fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
+  sidebarSub: { color: 'rgba(212,166,74,0.42)', fontSize: 10, letterSpacing: 1.5, marginTop: 1 },
+  divider: { height: 1, backgroundColor: 'rgba(212,166,74,0.1)', marginHorizontal: 16, marginVertical: 4 },
   navItem: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingHorizontal: 20, paddingVertical: 11,
     marginHorizontal: 8, borderRadius: 10, position: 'relative', marginBottom: 2,
   },
-  navItemActive: { backgroundColor: 'rgba(212,175,55,0.08)' },
-  activeBar: { position: 'absolute', left: 0, top: 6, bottom: 6, width: 3, backgroundColor: '#C9922A', borderRadius: 2 },
+  navItemActive: { backgroundColor: 'rgba(212,166,74,0.08)' },
+  activeBar: { position: 'absolute', left: 0, top: 6, bottom: 6, width: 3, backgroundColor: '#D4A64A', borderRadius: 2 },
   navLabel: { fontSize: 13, color: 'rgba(255,255,255,0.45)', fontWeight: '500' },
   navLabelActive: { color: '#E8D5A3', fontWeight: '700' },
-  sectionHead: { fontSize: 9, color: 'rgba(212,175,55,0.3)', fontWeight: '800', letterSpacing: 2 },
+  sectionHead: { fontSize: 9, color: 'rgba(212,166,74,0.3)', fontWeight: '800', letterSpacing: 2 },
   sidebarFooter: { padding: 14, paddingBottom: 20 },
   userRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: 'rgba(255,255,255,0.04)', padding: 10, borderRadius: 10,
-    marginBottom: 10, borderWidth: 1, borderColor: 'rgba(212,175,55,0.1)',
+    marginBottom: 10, borderWidth: 1, borderColor: 'rgba(212,166,74,0.1)',
   },
   avatar: {
     width: 34, height: 34, borderRadius: 17,
-    backgroundColor: '#8B1515', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: 'rgba(212,175,55,0.4)',
+    backgroundColor: '#7A2424', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: 'rgba(212,166,74,0.4)',
   },
-  avatarText: { color: '#C9922A', fontSize: 15, fontWeight: '800' },
+  avatarText: { color: '#D4A64A', fontSize: 15, fontWeight: '800' },
   userName: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  userRole: { color: 'rgba(212,175,55,0.55)', fontSize: 9, letterSpacing: 1, marginTop: 1 },
+  userRole: { color: 'rgba(212,166,74,0.55)', fontSize: 9, letterSpacing: 1, marginTop: 1 },
   footerBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 7, paddingHorizontal: 4 },
   footerBtnText: { fontSize: 12, color: 'rgba(255,255,255,0.38)', fontWeight: '500' },
   topBar: {
     height: 52, backgroundColor: '#1E0C0C', flexDirection: 'row',
     alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, flexShrink: 0,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(212,175,55,0.12)',
+    borderBottomWidth: 1, borderBottomColor: 'rgba(212,166,74,0.12)',
     ...(Platform.OS === 'web' ? { boxShadow: '0 2px 12px rgba(0,0,0,0.3)' } as any : {}),
   },
   breadcrumb: { flexDirection: 'row', alignItems: 'center' },
@@ -669,10 +752,10 @@ const cms = StyleSheet.create({
   breadPage: { color: '#E8D5A3', fontSize: 13, fontWeight: '700' },
   cmsBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(212,175,55,0.1)', paddingHorizontal: 10, paddingVertical: 4,
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,175,55,0.25)',
+    backgroundColor: 'rgba(212,166,74,0.1)', paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,166,74,0.25)',
   },
-  cmsBadgeText: { color: '#C9922A', fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  cmsBadgeText: { color: '#D4A64A', fontSize: 11, fontWeight: '700', letterSpacing: 1 },
   mainArea: {
     flex: 1, flexDirection: 'column', backgroundColor: '#F7F2EC',
     ...(Platform.OS === 'web' ? { overflow: 'hidden' } as any : {}),
@@ -684,21 +767,21 @@ const cms = StyleSheet.create({
 });
 
 // ── Website Styles ──────────────────────────────────────────────────────────
-const MAROON = '#7A3020';   // warm brownish-red (was blood-red #8B1515)
-const DARK   = '#1A0C07';   // warm near-black
-const GOLD   = '#C9922A';
+const MAROON = '#7A2424';   // warm brownish-red (was blood-red #7A2424)
+const DARK   = '#240808';   // warm near-black
+const GOLD   = '#D4A64A';
 
 const w = StyleSheet.create({
   root: { flex: 1, flexDirection: 'column', backgroundColor: DARK } as any,
 
   // Announcement strip
-  topStrip: { backgroundColor: '#3D1A0A', paddingVertical: 7, alignItems: 'center' },
+  topStrip: { backgroundColor: '#4A1212', paddingVertical: 7, alignItems: 'center' },
   topStripText: { color: GOLD, fontSize: 11, letterSpacing: 1.8, fontWeight: '600' } as any,
 
   // Government / tourism-portal style utility bar
   utilBar: {
-    backgroundColor: '#2A0F06',
-    borderBottomWidth: 1, borderBottomColor: 'rgba(201,146,42,0.18)',
+    backgroundColor: '#2B0A0A',
+    borderBottomWidth: 1, borderBottomColor: 'rgba(212,166,74,0.18)',
   },
   utilInner: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -713,13 +796,16 @@ const w = StyleSheet.create({
   utilTagline: { color: GOLD, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginRight: 6 } as any,
   utilSocial: {
     width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(201,146,42,0.22)',
+    backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(212,166,74,0.22)',
   },
 
   // Navbar
   navbar: {
     backgroundColor: MAROON, flexShrink: 0,
-    ...(Platform.OS === 'web' ? { boxShadow: '0 2px 16px rgba(0,0,0,0.5)' } as any : {}),
+    ...(Platform.OS === 'web' ? {
+      backgroundImage: 'linear-gradient(90deg, #5B1717 0%, #7A2424 50%, #5B1717 100%)',
+      boxShadow: '0 6px 24px rgba(36,8,8,0.35)',
+    } as any : {}),
   },
   navInner: {
     flexDirection: 'row', alignItems: 'center',
@@ -729,12 +815,14 @@ const w = StyleSheet.create({
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 24 },
   navLogo: {
     width: 42, height: 42, borderRadius: 10,
-    ...(Platform.OS === 'web' ? { boxShadow: '0 0 0 2px rgba(212,175,55,0.55)' } as any : {}),
+    ...(Platform.OS === 'web' ? { boxShadow: '0 0 0 2px rgba(212,166,74,0.55)' } as any : {}),
   },
-  navTelugu: { color: GOLD, fontSize: 17, fontWeight: '800', letterSpacing: 0.3 },
-  navLatin:  { color: 'rgba(212,175,55,0.6)', fontSize: 8, letterSpacing: 3 },
-  navLinks:  { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2, flexWrap: 'wrap' },
-  navLink:   { color: 'rgba(255,255,255,0.85)', fontSize: 14, fontWeight: '600', paddingHorizontal: 11, paddingVertical: 8 },
+  navTelugu: { color: '#F3D38B', fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
+  navLatin:  { color: 'rgba(243,211,139,0.75)', fontSize: 8.5, letterSpacing: 3, fontWeight: '700' },
+  navLinks:  { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2, flexWrap: 'nowrap' },
+  navLink:   { color: 'rgba(255,246,232,0.88)', fontSize: 14.5, fontWeight: '600', paddingHorizontal: 6, paddingVertical: 8 },
+  navLinkCurrent: { color: '#F3D38B' },
+  navUnderline: { position: 'absolute', left: 14, right: 14, bottom: 2, height: 2, borderRadius: 1, backgroundColor: GOLD },
 
   livePill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
@@ -745,35 +833,38 @@ const w = StyleSheet.create({
   liveLabel: { color: '#EF9A9A', fontSize: 13, fontWeight: '700' },
 
   // Mega nav additions
-  navLinkWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 7 },
-  navLinkActive: { backgroundColor: 'rgba(212,175,55,0.1)' },
+  navLinkWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, position: 'relative', ...(Platform.OS === 'web' ? { cursor: 'pointer' } as any : {}) },
+  navLinkActive: { backgroundColor: 'rgba(212,166,74,0.14)' },
   liveDotNav: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#EF5350' },
   megaPanel: {
     position: 'absolute', top: '100%', left: 0, right: 0,
-    backgroundColor: '#1C0D07',
-    borderBottomLeftRadius: 16, borderBottomRightRadius: 16,
-    borderBottomWidth: 1, borderColor: 'rgba(212,175,55,0.15)',
-    ...(Platform.OS === 'web' ? { boxShadow: '0 16px 48px rgba(0,0,0,0.65)' } as any : {}),
+    backgroundColor: '#FFF9EF',
+    borderBottomLeftRadius: 20, borderBottomRightRadius: 20,
+    borderTopWidth: 3, borderTopColor: GOLD,
+    ...(Platform.OS === 'web' ? { boxShadow: '0 24px 60px rgba(36,8,8,0.28)' } as any : {}),
   } as any,
   megaInner: { maxWidth: 1280, alignSelf: 'center', width: '100%', paddingHorizontal: 28, paddingVertical: 24 },
   megaDestItem: {
     width: '33%', flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8,
+    paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } as any : {}),
   },
-  megaDestDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#C9922A', flexShrink: 0 },
+  megaDestDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D4A64A', flexShrink: 0 },
   megaItem: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-    paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, minWidth: 260,
+    paddingVertical: 14, paddingHorizontal: 18, borderRadius: 14, minWidth: 280,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(212,166,74,0.3)',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } as any : {}),
   },
-  megaItemLabel: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  megaItemSub: { color: 'rgba(255,255,255,0.38)', fontSize: 12, marginTop: 2 },
+  megaItemLabel: { color: '#2B1414', fontSize: 14.5, fontWeight: '700' },
+  megaItemSub: { color: '#8A776C', fontSize: 12.5, marginTop: 2 },
 
   adminPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(212,175,55,0.15)', paddingHorizontal: 11, paddingVertical: 6,
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,175,55,0.4)', marginLeft: 4,
+    backgroundColor: 'rgba(212,166,74,0.15)', paddingHorizontal: 11, paddingVertical: 6,
+    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,166,74,0.4)', marginLeft: 4,
   },
-  adminLabel: { color: '#C9922A', fontSize: 13, fontWeight: '700' },
+  adminLabel: { color: '#D4A64A', fontSize: 13, fontWeight: '700' },
 
   // Auth area (right side of navbar)
   authRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -787,7 +878,16 @@ const w = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   userDotText: { color: MAROON, fontSize: 12, fontWeight: '800' },
-  userName: { color: '#fff', fontSize: 13, fontWeight: '600', maxWidth: 120 },
+  userName: { color: '#fff', fontSize: 13, fontWeight: '600', maxWidth: 130 },
+  userMenu: {
+    position: 'absolute', top: '100%', right: 0, marginTop: 10, width: 230, zIndex: 60,
+    backgroundColor: '#FFF9EF', borderRadius: 14, paddingVertical: 8, borderTopWidth: 3, borderTopColor: GOLD,
+    ...(Platform.OS === 'web' ? { boxShadow: '0 20px 50px rgba(36,8,8,0.3)' } as any : {}),
+  } as any,
+  userMenuName: { color: '#8A776C', fontSize: 12, fontWeight: '700', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
+  userMenuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, ...(Platform.OS === 'web' ? { cursor: 'pointer' } as any : {}) },
+  userMenuText: { color: '#2B1414', fontSize: 14.5, fontWeight: '600' },
+  userMenuDivider: { height: 1, backgroundColor: 'rgba(122,36,36,0.12)', marginVertical: 4 },
   logoutBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 10, paddingVertical: 7,
@@ -795,17 +895,20 @@ const w = StyleSheet.create({
   },
   logoutText: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontWeight: '500' },
   loginBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(212,175,55,0.12)', paddingHorizontal: 16, paddingVertical: 8,
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,175,55,0.4)',
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    backgroundColor: GOLD, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999,
+    ...(Platform.OS === 'web' ? {
+      backgroundImage: 'linear-gradient(135deg, #E9C677 0%, #D4A64A 55%, #C08F35 100%)',
+      boxShadow: '0 6px 18px rgba(0,0,0,0.25)', cursor: 'pointer',
+    } as any : {}),
   },
-  loginBtnText: { color: GOLD, fontSize: 13, fontWeight: '700' },
+  loginBtnText: { color: '#3A0E0E', fontSize: 14, fontWeight: '800' },
 
   navGoldLine: {
     height: 2,
     ...(Platform.OS === 'web' ? {
-      backgroundImage: 'linear-gradient(90deg, transparent 0%, rgba(212,175,55,0.55) 25%, rgba(212,175,55,0.55) 75%, transparent 100%)',
-    } as any : { backgroundColor: 'rgba(212,175,55,0.35)' }),
+      backgroundImage: 'linear-gradient(90deg, transparent 0%, rgba(212,166,74,0.55) 25%, rgba(212,166,74,0.55) 75%, transparent 100%)',
+    } as any : { backgroundColor: 'rgba(212,166,74,0.35)' }),
   },
 
   // Page content
@@ -820,7 +923,7 @@ const w = StyleSheet.create({
     ...(Platform.OS === 'web' ? {
       background: 'radial-gradient(ellipse at 50% 40%, #5A2010 0%, #1C0C07 50%, #0D0807 100%)',
       minHeight: '100%',
-    } as any : { backgroundColor: '#3D1A0A' }),
+    } as any : { backgroundColor: '#4A1212' }),
   } as any,
   appColumn: {
     flex: 1, width: '100%', zIndex: 1,
@@ -838,17 +941,19 @@ const w = StyleSheet.create({
       : { position: 'absolute' }) as any,
   } as any,
   waFloatText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  // above the bottom bar on phones, round icon only
+  waFloatMobile: { bottom: 96, right: 16, width: 52, height: 52, paddingHorizontal: 0, paddingVertical: 0, justifyContent: 'center' },
 });
 
 // ── Mobile web navbar (hamburger menu) styles ──────────────────────────────
 const mNav = StyleSheet.create({
   burger: {
     width: 42, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(212,175,55,0.12)', borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)',
+    backgroundColor: 'rgba(212,166,74,0.12)', borderWidth: 1, borderColor: 'rgba(212,166,74,0.35)',
   },
   sheet: {
-    backgroundColor: '#1C0D07',
-    borderTopWidth: 1, borderTopColor: 'rgba(212,175,55,0.18)',
+    backgroundColor: '#2B0A0A',
+    borderTopWidth: 1, borderTopColor: 'rgba(212,166,74,0.18)',
     paddingVertical: 8, paddingHorizontal: 12,
     ...(Platform.OS === 'web' ? { boxShadow: '0 16px 40px rgba(0,0,0,0.6)' } as any : {}),
   } as any,
@@ -863,7 +968,7 @@ const mNav = StyleSheet.create({
     paddingTop: 12, paddingBottom: 4, paddingHorizontal: 12,
   },
   sectionHeadText: { color: GOLD, fontSize: 12, fontWeight: '800', letterSpacing: 1 },
-  divider: { height: 1, backgroundColor: 'rgba(212,175,55,0.15)', marginVertical: 8 },
+  divider: { height: 1, backgroundColor: 'rgba(212,166,74,0.15)', marginVertical: 8 },
   signInBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: GOLD, paddingVertical: 13, borderRadius: 12, marginTop: 4, marginBottom: 6,

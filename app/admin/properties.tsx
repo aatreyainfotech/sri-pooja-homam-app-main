@@ -656,7 +656,7 @@ export default function AdminProperties() {
                 <Text style={styles.confirmCancelText}>Close</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.confirmAction, { backgroundColor: '#7A3020' }]}
+                style={[styles.confirmAction, { backgroundColor: '#7A2424' }]}
                 onPress={() => { setCreatedProp(null); setShowCreate(true); }}
               >
                 <Text style={styles.confirmActionText}>Add Another</Text>
@@ -754,7 +754,7 @@ const styles = StyleSheet.create({
   dropdownList: {
     borderWidth: 1.5, borderColor: BLUE + '40', borderRadius: 12,
     backgroundColor: '#fff', marginBottom: 14, overflow: 'hidden', maxHeight: 320,
-    ...(IS_WEB ? { boxShadow: '0 4px 20px rgba(122,48,32,0.15)' } as any : { shadowColor: BLUE, shadowOpacity: 0.15, shadowRadius: 10, elevation: 6 }),
+    ...(IS_WEB ? { boxShadow: '0 4px 20px rgba(122,36,36,0.15)' } as any : { shadowColor: BLUE, shadowOpacity: 0.15, shadowRadius: 10, elevation: 6 }),
   },
   dropdownItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
   dropdownItemActive: { backgroundColor: BLUE },
@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
   submitText: { color: '#fff', fontWeight: '800', fontSize: 16 },
 
   managerInfoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#FBF3E6', borderRadius: 12, padding: 14, marginBottom: 16 },
-  managerInfoText: { flex: 1, fontSize: 13, color: '#7A3020', lineHeight: 20 },
+  managerInfoText: { flex: 1, fontSize: 13, color: '#7A2424', lineHeight: 20 },
 
   confirmOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   confirmCard: { backgroundColor: '#fff', borderRadius: 20, padding: 24, alignItems: 'center', maxWidth: 360, width: '100%' },

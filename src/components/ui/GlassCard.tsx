@@ -38,7 +38,7 @@ const styles = StyleSheet.create({
   base: {
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.35)',
+    borderColor: 'rgba(212,166,74,0.35)',
     backgroundColor: Platform.OS === 'web' ? 'rgba(20,3,3,0.55)' : 'transparent',
   },
   tintOverlay: {

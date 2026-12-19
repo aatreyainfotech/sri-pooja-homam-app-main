@@ -1,13 +1,14 @@
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, useWindowDimensions,
 } from 'react-native';
+import { FD } from '../src/constants/theme';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WebFooter from '../src/components/WebFooter';
 
-const GOLD = '#C9922A';
+const GOLD = '#D4A64A';
 const IS_WEB = Platform.OS === 'web';
 
 const FEATURES = [
@@ -23,15 +24,15 @@ const FEATURES = [
 
 const PLANS = [
   {
-    name: 'Seva Pass', price: '₹299', period: '/year', color: '#A67A1E',
+    name: 'Seva Pass', price: '₹299', period: '/year', color: '#B88A35',
     features: ['Basic QR temple entry', 'Digital pilgrim ID', 'Crowd alerts', '10 temple network'],
   },
   {
-    name: 'Yatra Pass', price: '₹599', period: '/year', color: '#C9922A', recommended: true,
+    name: 'Yatra Pass', price: '₹599', period: '/year', color: '#D4A64A', recommended: true,
     features: ['QR entry + gate scanning', 'Digital wallet ₹500 credit', 'Crowd alerts + live dashboard', '50+ temple network', 'Puja booking priority'],
   },
   {
-    name: 'Divya Pass', price: '₹1499', period: '/year', color: '#7A3020',
+    name: 'Divya Pass', price: '₹1499', period: '/year', color: '#7A2424',
     features: ['All Yatra Pass features', 'VIP darshan slots', '200+ temples nationwide', 'Personal seva coordinator', 'Family group (up to 5)', 'Annual pilgrimage package discount'],
   },
 ];
@@ -45,7 +46,7 @@ export default function YatraPassPage() {
     return (
       <View style={{ flex: 1, backgroundColor: '#FFF8E7', ...(Platform.OS === 'web' ? { overflowY: 'auto' } as any : {}) }}>
         {/* Hero */}
-        <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={s.hero}>
+        <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={s.hero}>
           <Text style={s.heroOm}>ॐ</Text>
           <View style={{ maxWidth: innerW, alignSelf: 'center', width: '100%', paddingHorizontal: 24 }}>
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
@@ -56,15 +57,15 @@ export default function YatraPassPage() {
               <Ionicons name="card-outline" size={14} color={GOLD} />
               <Text style={s.badgeText}>DIGITAL PILGRIM PASS</Text>
             </View>
-            <Text style={s.heroTitle}>Yatra Pass</Text>
+            <Text style={[s.heroTitle, FD]}>Yatra Pass</Text>
             <Text style={s.heroSub}>One pass for seamless access to temples across India — digital, secure, and contactless.</Text>
             <View style={{ flexDirection: 'row', gap: 14, marginTop: 32, flexWrap: 'wrap' }}>
               <TouchableOpacity
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: GOLD, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 999 }}
                 onPress={() => router.push('/(auth)/register' as any)}
               >
-                <Ionicons name="card-outline" size={18} color="#3D1408" />
-                <Text style={{ color: '#3D1408', fontWeight: '800', fontSize: 15 }}>Get Your Pass</Text>
+                <Ionicons name="card-outline" size={18} color="#5B1717" />
+                <Text style={{ color: '#5B1717', fontWeight: '800', fontSize: 15 }}>Get Your Pass</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 24, paddingVertical: 14, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' }}
@@ -79,17 +80,17 @@ export default function YatraPassPage() {
         {/* Features */}
         <View style={{ backgroundColor: '#fff', paddingVertical: 56, paddingHorizontal: 24 }}>
           <View style={{ maxWidth: innerW, alignSelf: 'center', width: '100%' }}>
-            <Text style={s.sectionTitle}>Everything You Need for Your Yatra</Text>
+            <Text style={[s.sectionTitle, FD]}>Everything You Need for Your Yatra</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 28 }}>
               {FEATURES.map((f) => (
                 <View key={f.title} style={{
                   flex: 1, minWidth: 220,
                   backgroundColor: '#FFF8E7', borderRadius: 16, padding: 22,
-                  borderWidth: 1, borderColor: 'rgba(201,146,42,0.18)',
+                  borderWidth: 1, borderColor: 'rgba(212,166,74,0.18)',
                   ...(Platform.OS === 'web' ? { boxShadow: '0 4px 18px rgba(74,44,42,0.07)' } as any : {}),
                 } as any}>
-                  <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(201,146,42,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
-                    <Ionicons name={f.icon as any} size={24} color="#7A3020" />
+                  <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(212,166,74,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+                    <Ionicons name={f.icon as any} size={24} color="#7A2424" />
                   </View>
                   <Text style={{ color: '#4A2C2A', fontSize: 15, fontWeight: '800', marginBottom: 6 }}>{f.title}</Text>
                   <Text style={{ color: '#7A6A5A', fontSize: 13, lineHeight: 20 }}>{f.desc}</Text>
@@ -102,14 +103,14 @@ export default function YatraPassPage() {
         {/* Pricing */}
         <View style={{ backgroundColor: '#FFF8E7', paddingVertical: 56, paddingHorizontal: 24 }}>
           <View style={{ maxWidth: innerW, alignSelf: 'center', width: '100%' }}>
-            <Text style={s.sectionTitle}>Choose Your Pass</Text>
+            <Text style={[s.sectionTitle, FD]}>Choose Your Pass</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20, marginTop: 28 }}>
               {PLANS.map((plan) => (
                 <View key={plan.name} style={{
                   flex: 1, minWidth: 260, borderRadius: 20,
                   backgroundColor: '#fff', overflow: 'hidden',
                   borderWidth: plan.recommended ? 2 : 1,
-                  borderColor: plan.recommended ? plan.color : 'rgba(201,146,42,0.18)',
+                  borderColor: plan.recommended ? plan.color : 'rgba(212,166,74,0.18)',
                   ...(Platform.OS === 'web' ? { boxShadow: plan.recommended ? `0 12px 40px ${plan.color}40` : '0 6px 24px rgba(74,44,42,0.1)' } as any : {}),
                 } as any}>
                   {plan.recommended && (
@@ -148,7 +149,7 @@ export default function YatraPassPage() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#FFF8E7' }} edges={['top']}>
-      <LinearGradient colors={['#1A0C07', '#3D1408', '#7A3020']} style={{ paddingBottom: 20 }}>
+      <LinearGradient colors={['#240808', '#5B1717', '#7A2424']} style={{ paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8 }}>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="chevron-back" size={26} color="#fff" />
@@ -159,7 +160,7 @@ export default function YatraPassPage() {
       </LinearGradient>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         {PLANS.map((plan) => (
-          <View key={plan.name} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 20, marginBottom: 14, borderLeftWidth: 4, borderLeftColor: plan.color, borderWidth: 1, borderColor: 'rgba(201,146,42,0.18)' }}>
+          <View key={plan.name} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 20, marginBottom: 14, borderLeftWidth: 4, borderLeftColor: plan.color, borderWidth: 1, borderColor: 'rgba(212,166,74,0.18)' }}>
             <Text style={{ color: '#4A2C2A', fontSize: 18, fontWeight: '800' }}>{plan.name}</Text>
             <Text style={{ color: plan.color, fontSize: 24, fontWeight: '900', marginTop: 4 }}>{plan.price}<Text style={{ fontSize: 13, color: '#999' }}>{plan.period}</Text></Text>
             {plan.features.map((f) => (
@@ -183,9 +184,9 @@ const s = StyleSheet.create({
   heroOm: { position: 'absolute', right: 0, top: -20, fontSize: 280, color: 'rgba(255,255,255,0.04)', fontWeight: '400' } as any,
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 20, alignSelf: 'flex-start' },
   backText: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(212,175,55,0.15)', alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)', marginBottom: 16 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(212,166,74,0.15)', alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(212,166,74,0.35)', marginBottom: 16 },
   badgeText: { color: GOLD, fontSize: 10, fontWeight: '800', letterSpacing: 2 },
-  heroTitle: { color: '#fff', fontSize: 52, fontWeight: '900', lineHeight: 60 },
+  heroTitle: { color: '#fff', fontSize: 52, fontWeight: '700', lineHeight: 60 },
   heroSub: { color: 'rgba(255,255,255,0.72)', fontSize: 17, marginTop: 12, maxWidth: 520, lineHeight: 27 },
-  sectionTitle: { color: '#4A2C2A', fontSize: 28, fontWeight: '900', borderLeftWidth: 4, borderLeftColor: '#7A3020', paddingLeft: 14 },
+  sectionTitle: { color: '#4A2C2A', fontSize: 28, fontWeight: '700', borderLeftWidth: 4, borderLeftColor: '#7A2424', paddingLeft: 14 },
 });

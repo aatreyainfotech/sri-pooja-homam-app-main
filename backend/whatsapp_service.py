@@ -143,6 +143,44 @@ async def send_welcome(mobile: str, full_name: str) -> bool:
         return False
 
 
+_PUJARI_APPROVED_TEMPLATE = os.environ.get("META_PUJARI_APPROVED_TEMPLATE", "application_approved").strip()
+_PUJARI_APPROVED_LANG = os.environ.get("META_PUJARI_APPROVED_LANG", "en_US").strip()
+
+
+async def send_pujari_approved(mobile: str, full_name: str, from_date: str, to_date: str) -> bool:
+    """6 Dec 2026: 'Application Approved' utility template - {{1}} name, {{2}} agreement start, {{3}} agreement end.
+    The header, footer and (optional) button are fixed text in the template, so only body parameters are sent."""
+    if not is_configured():
+        return False
+    to = _normalise_mobile(mobile)
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to,
+        "type": "template",
+        "template": {
+            "name": _PUJARI_APPROVED_TEMPLATE,
+            "language": {"code": _PUJARI_APPROVED_LANG},
+            "components": [{"type": "body", "parameters": [
+                {"type": "text", "text": (full_name or "Pujari garu")[:60]},
+                {"type": "text", "text": from_date},
+                {"type": "text", "text": to_date},
+            ]}],
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(_build_url(), json=payload, headers=_headers())
+        if resp.status_code == 200:
+            logger.info("[WhatsApp] Pujari approved message sent to +%s", to)
+            return True
+        logger.error("[WhatsApp] Pujari approved message failed %s | to=%s | body=%s",
+                     resp.status_code, to, resp.text[:400])
+        return False
+    except httpx.RequestError as exc:
+        logger.error("[WhatsApp] Network error (pujari approved) +%s: %s", to, exc)
+        return False
+
+
 async def send_booking_confirmation(
     mobile: str,
     full_name: str,

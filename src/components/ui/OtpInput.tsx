@@ -68,7 +68,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 22,
     fontWeight: '700',
-    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+    // Web renders TextInput as a plain <input>, which has a browser-default
+    // intrinsic min-width that overrides flex:1 shrinking (the row overflows
+    // its container otherwise, each box refusing to shrink below ~170px).
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0, minWidth: 0, width: 0 } as any) : {}),
   },
   boxSolid: {
     borderColor: theme.colors.secondary,
@@ -76,12 +79,12 @@ const styles = StyleSheet.create({
     color: theme.colors.primary,
   },
   boxGlass: {
-    borderColor: 'rgba(212,175,55,0.25)',
+    borderColor: 'rgba(212,166,74,0.25)',
     backgroundColor: 'rgba(255,255,255,0.05)',
     color: '#FFF8F0',
   },
   boxGlassFilled: {
-    borderColor: 'rgba(212,175,55,0.7)',
-    backgroundColor: 'rgba(212,175,55,0.08)',
+    borderColor: 'rgba(212,166,74,0.7)',
+    backgroundColor: 'rgba(212,166,74,0.08)',
   },
 });

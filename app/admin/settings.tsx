@@ -7,11 +7,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '../../src/services/api';
+import { api, apiError } from '../../src/services/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { palette, theme } from '../../src/constants/theme';
 import Chip from '../../src/components/ui/Chip';
 import { AUDIENCE_OPTIONS } from '../../src/constants/audiences';
+import { currentVersionCode } from '../../src/components/UpdateGate';
 
 const STORAGE_KEY = 'sph_platform_settings';
 
@@ -29,7 +30,7 @@ type ShowcaseItem = { id: string; name: string; url: string; description: string
 type ServiceCard = { id: string; icon: string; title: string; desc: string };
 type DestItem = { id: string; name: string; state: string; color: string; route: string; photo?: string };
 type StateItem = { id: string; name: string; color: string; highlights: string; temples: string[] };
-type TabId = 'general' | 'branding' | 'hero' | 'sections' | 'destinations' | 'states' | 'services' | 'pricing' | 'showcase' | 'contact' | 'social' | 'seo' | 'features' | 'popup';
+type TabId = 'general' | 'branding' | 'hero' | 'sections' | 'destinations' | 'states' | 'services' | 'pricing' | 'showcase' | 'contact' | 'social' | 'seo' | 'features' | 'popup' | 'appupdate' | 'razorpay';
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'general',  label: 'General',        icon: 'settings-outline' },
@@ -46,9 +47,15 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'seo',      label: 'SEO',            icon: 'search-outline' },
   { id: 'features', label: 'Feature Toggles',icon: 'toggle-outline' },
   { id: 'popup',    label: 'Welcome Popup',  icon: 'megaphone-outline' },
+  { id: 'appupdate', label: 'App Update',   icon: 'cloud-download-outline' },
+  { id: 'razorpay', label: 'Razorpay Keys',  icon: 'card-outline' },
 ];
 
 const DEFAULT_SETTINGS = {
+  // App Update (Android): newer version on Play Store -> app shows "Update available"
+  appLatestVersionCode: '',
+  appMinVersionCode: '',
+  appUpdateMessage: 'A new version of Sri Pooja Homam is available with improvements and fixes.',
   // Welcome Popup
   popupEnabled: true,
   popupAudience: 'all',
@@ -68,8 +75,8 @@ const DEFAULT_SETTINGS = {
   address: 'Hyderabad, Telangana, India',
   copyright: '© 2025 Sri Pooja Homam. All rights reserved.',
   // Branding
-  primaryColor: '#7A3020',
-  secondaryColor: '#C9922A',
+  primaryColor: '#7A2424',
+  secondaryColor: '#D4A64A',
   accentColor: '#D4AF37',
   bgColor: '#FFFFFF',
   // Hero
@@ -296,7 +303,7 @@ function GeneralTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v
 function BrandingTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v: any) => void }) {
   return (
     <ScrollView showsVerticalScrollIndicator={false}>
-      <SectionTitle title="Brand Colors" sub="Enter hex codes (e.g. #C9922A)" />
+      <SectionTitle title="Brand Colors" sub="Enter hex codes (e.g. #D4A64A)" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         <ColorField label="Primary Color (Nav, Buttons)" value={s.primaryColor} onChange={v => set('primaryColor', v)} />
         <ColorField label="Secondary Color (Gold Accents)" value={s.secondaryColor} onChange={v => set('secondaryColor', v)} />
@@ -410,7 +417,7 @@ function PricingTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v
           >
             <View style={f.planHeaderLeft}>
               <View style={[f.planBadge, { backgroundColor: plan.popular ? GOLD : '#eee' }]}>
-                <Text style={{ color: plan.popular ? '#1A0C07' : '#888', fontSize: 10, fontWeight: '800' }}>
+                <Text style={{ color: plan.popular ? '#240808' : '#888', fontSize: 10, fontWeight: '800' }}>
                   {plan.popular ? 'POPULAR' : 'STANDARD'}
                 </Text>
               </View>
@@ -699,7 +706,7 @@ function DestinationsTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: stri
 
   const add = () => set('destinations', [...items, {
     id: Date.now().toString(), name: 'New City', state: 'State Name',
-    color: '#C9922A', route: '/destinations', photo: '',
+    color: '#D4A64A', route: '/destinations', photo: '',
   }]);
 
   const pickPhoto = (id: string) => {
@@ -845,7 +852,7 @@ function StatesTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v:
   const remove = (idx: number) => { set('states', items.filter((_, i) => i !== idx)); setOpenIdx(null); };
 
   const add = () => {
-    set('states', [...items, { id: Date.now().toString(), name: 'New State', color: '#C9922A', highlights: '', temples: ['Temple 1'] }]);
+    set('states', [...items, { id: Date.now().toString(), name: 'New State', color: '#D4A64A', highlights: '', temples: ['Temple 1'] }]);
     setOpenIdx(items.length);
   };
 
@@ -943,6 +950,31 @@ function FeaturesTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, 
   );
 }
 
+/* ── Tab: App Update ───────────────────────────────────────────────────── */
+function AppUpdateTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v: any) => void }) {
+  const mine = currentVersionCode();
+  return (
+    <ScrollView showsVerticalScrollIndicator={false}>
+      <SectionTitle title="App Update" sub="When Play Store has a newer version, the Android app shows an Update screen that opens the Play Store page" />
+      <View style={{ backgroundColor: '#FFF8E1', borderRadius: 12, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: '#F3D58A' }}>
+        <Text style={{ fontWeight: '700', color: '#5B1717', marginBottom: 4 }}>How to use</Text>
+        <Text style={{ color: '#5C4A3A', lineHeight: 20 }}>
+          1. Upload the new version to Play Store and wait until it shows Published.{'\n'}
+          2. Type its version code below (Play Console → Release → App bundles, e.g. 28) and press Save.{'\n'}
+          3. Phones with an older version see "Update available" when they open the app.
+        </Text>
+        {mine > 0 ? <Text style={{ color: '#7A6A60', marginTop: 8, fontSize: 12 }}>This app on this device: version code {mine}</Text> : null}
+      </View>
+      <Field label="Latest version code on Play Store" value={String(s.appLatestVersionCode ?? '')} onChange={v => set('appLatestVersionCode', v.replace(/\D/g, ''))}
+        placeholder="e.g. 28" hint="Phones with a lower version code are asked to update. Leave blank to switch off." />
+      <Field label="Minimum version code (forced update)" value={String(s.appMinVersionCode ?? '')} onChange={v => set('appMinVersionCode', v.replace(/\D/g, ''))}
+        placeholder="optional, e.g. 27" hint="Phones below this cannot close the Update screen. Use only for important fixes." />
+      <Field label="Message on the Update screen" value={s.appUpdateMessage} onChange={v => set('appUpdateMessage', v)} multi />
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+}
+
 /* ── Tab: Welcome Popup ────────────────────────────────────────────────── */
 function PopupTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v: any) => void }) {
   return (
@@ -988,6 +1020,172 @@ function PopupTab({ s, set }: { s: typeof DEFAULT_SETTINGS; set: (k: string, v: 
     </ScrollView>
   );
 }
+
+/* ── Tab: Razorpay keys (Super Admin; saved on its own, never in platform settings) ── */
+type RzpStatus = {
+  source: 'saved' | 'server_file'; key_id: string | null; mode: 'live' | 'test' | null;
+  secret_last4: string | null; updated_at: string | null; updated_by: string | null; problem: string;
+};
+function RazorpayTab() {
+  const [st, setSt] = useState<RzpStatus | null>(null);
+  const [loadErr, setLoadErr] = useState('');
+  const [keyId, setKeyId] = useState('');
+  const [secret, setSecret] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
+  const [confirmTest, setConfirmTest] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = useCallback(() => {
+    setLoadErr('');
+    api.get('/admin/razorpay-settings').then(({ data }) => setSt(data)).catch((e) => setLoadErr(apiError(e)));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const kid = keyId.trim();
+  const isTest = kid.startsWith('rzp_test_');
+  const idOk = /^rzp_(live|test)_[A-Za-z0-9]{8,32}$/.test(kid);
+  const secretOk = /^[A-Za-z0-9]{16,64}$/.test(secret.trim());
+  const canSave = idOk && secretOk && (!isTest || confirmTest) && !busy;
+
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const { data } = await api.put('/admin/razorpay-settings', { key_id: kid, key_secret: secret.trim(), confirm_test: confirmTest });
+      setSt(data); setKeyId(''); setSecret(''); setConfirmTest(false); setShowSecret(false);
+      setMsg({ ok: true, text: `Saved. Razorpay accepted the keys. New payments now use ${data.mode === 'test' ? 'TEST' : 'LIVE'} key ${data.key_id}.` });
+    } catch (e) {
+      setMsg({ ok: false, text: apiError(e) });
+    } finally { setBusy(false); }
+  };
+
+  const useFileKeys = async () => {
+    const go = async () => {
+      setBusy(true); setMsg(null);
+      try { const { data } = await api.delete('/admin/razorpay-settings'); setSt(data); setMsg({ ok: true, text: 'Saved keys removed. Payments use the server file keys again.' }); }
+      catch (e) { setMsg({ ok: false, text: apiError(e) }); }
+      finally { setBusy(false); }
+    };
+    const q = 'Remove the saved keys and go back to the keys in the server file?';
+    if (IS_WEB) { if (window.confirm(q)) go(); }
+    else Alert.alert('Remove saved keys', q, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: go }]);
+  };
+
+  const when = st?.updated_at ? new Date(st.updated_at.replace(' ', 'T') + 'Z').toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+
+  return (
+    <ScrollView showsVerticalScrollIndicator={false}>
+      <SectionTitle title="Razorpay Payment Keys" sub="The keys used for all pooja and accommodation payments. Only Super Admin can see this." />
+
+      {loadErr ? <Text style={[rz.note, rz.noteBad]}>{loadErr}</Text> : !st ? <ActivityIndicator color={GOLD} style={{ alignSelf: 'flex-start', marginBottom: 16 }} /> : (
+        <View style={rz.card}>
+          <Text style={f.sectionCardLabel}>KEYS IN USE NOW</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            {st.mode ? (
+              <View style={[rz.badge, st.mode === 'live' ? rz.badgeLive : rz.badgeTest]}>
+                <Ionicons name={st.mode === 'live' ? 'checkmark-circle' : 'warning'} size={14} color={st.mode === 'live' ? '#1B5E20' : '#8A4B00'} />
+                <Text style={[rz.badgeText, { color: st.mode === 'live' ? '#1B5E20' : '#8A4B00' }]}>{st.mode === 'live' ? 'LIVE — real payments' : 'TEST — not real money'}</Text>
+              </View>
+            ) : (
+              <View style={[rz.badge, rz.badgeBad]}><Ionicons name="close-circle" size={14} color="#B3261E" /><Text style={[rz.badgeText, { color: '#B3261E' }]}>No keys — payments are off</Text></View>
+            )}
+            <View style={[rz.badge, { backgroundColor: '#F3EEE8' }]}>
+              <Ionicons name={st.source === 'saved' ? 'shield-checkmark' : 'server-outline'} size={14} color="#555" />
+              <Text style={[rz.badgeText, { color: '#555' }]}>{st.source === 'saved' ? 'Saved here' : 'From server file'}</Text>
+            </View>
+          </View>
+          <Text style={rz.kv}>Key ID: <Text style={rz.mono}>{st.key_id || '—'}</Text></Text>
+          <Text style={rz.kv}>Key Secret: <Text style={rz.mono}>{st.secret_last4 ? `•••••••••••• ${st.secret_last4}` : '—'}</Text></Text>
+          {st.source === 'saved' ? <Text style={rz.kvSmall}>Changed {when}{st.updated_by ? ` by ${st.updated_by}` : ''}</Text> : null}
+          {st.problem ? <Text style={[rz.note, rz.noteBad, { marginTop: 10 }]}>{st.problem}</Text> : null}
+          {st.source === 'saved' ? (
+            <TouchableOpacity onPress={useFileKeys} disabled={busy} style={{ marginTop: 10, alignSelf: 'flex-start' }}>
+              <Text style={{ color: MAROON, fontSize: 12.5, fontWeight: '700', textDecorationLine: 'underline' }}>Remove saved keys (use server file keys)</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      )}
+
+      <View style={rz.card}>
+        <Text style={f.sectionCardLabel}>ENTER NEW KEYS</Text>
+        <Text style={rz.help}>Razorpay Dashboard → Account &amp; Settings → Websites &amp; API keys → Generate Live Key. Copy both values here.</Text>
+
+        <Text style={f.label}>RAZORPAY_KEY_ID</Text>
+        <TextInput
+          style={[f.input, rz.monoInput, kid && !idOk ? rz.inputBad : null]}
+          value={keyId} onChangeText={(v) => { setKeyId(v.replace(/\s/g, '')); setMsg(null); }}
+          placeholder="rzp_live_xxxxxxxxxxxxxx" placeholderTextColor="#aaa"
+          autoCapitalize="none" autoCorrect={false} testID="rzp-key-id"
+        />
+        {kid && !idOk ? <Text style={rz.err}>Key ID starts with rzp_live_ (or rzp_test_) followed by letters and numbers.</Text> : null}
+
+        <Text style={[f.label, { marginTop: 14 }]}>RAZORPAY_KEY_SECRET</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TextInput
+            style={[f.input, rz.monoInput, { flex: 1 }, secret && !secretOk ? rz.inputBad : null]}
+            value={secret} onChangeText={(v) => { setSecret(v.replace(/\s/g, '')); setMsg(null); }}
+            placeholder="Key Secret" placeholderTextColor="#aaa" secureTextEntry={!showSecret}
+            autoCapitalize="none" autoCorrect={false} testID="rzp-key-secret"
+            {...(IS_WEB ? { autoComplete: 'off' } as any : {})}
+          />
+          <TouchableOpacity onPress={() => setShowSecret((x) => !x)} style={rz.eye} accessibilityLabel={showSecret ? 'Hide secret' : 'Show secret'}>
+            <Ionicons name={showSecret ? 'eye-off-outline' : 'eye-outline'} size={18} color="#666" />
+          </TouchableOpacity>
+        </View>
+        {secret && !secretOk ? <Text style={rz.err}>Key Secret is letters and numbers only (16–64 characters).</Text> : null}
+        <Text style={rz.kvSmall}>The secret is stored encrypted and is never shown again — only its last 4 characters.</Text>
+
+        {isTest ? (
+          <TouchableOpacity onPress={() => setConfirmTest((x) => !x)} style={[rz.note, rz.noteWarn, { flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginTop: 14 }]} testID="rzp-confirm-test">
+            <Ionicons name={confirmTest ? 'checkbox' : 'square-outline'} size={20} color="#8A4B00" />
+            <Text style={{ flex: 1, color: '#8A4B00', fontSize: 13, lineHeight: 19 }}>
+              These are <Text style={{ fontWeight: '900' }}>TEST keys</Text>. Devotees' payments will NOT be real money, but bookings will show as paid. Use only for testing. I understand.
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {msg ? <Text style={[rz.note, msg.ok ? rz.noteOk : rz.noteBad, { marginTop: 14 }]}>{msg.text}</Text> : null}
+
+        <TouchableOpacity onPress={save} disabled={!canSave} style={[rz.saveBtn, !canSave && { opacity: 0.45 }]} testID="rzp-save">
+          {busy ? <ActivityIndicator size="small" color="#240808" /> : <Ionicons name="shield-checkmark-outline" size={16} color="#240808" />}
+          <Text style={rz.saveText}>{busy ? 'Checking with Razorpay…' : 'Check & Save Keys'}</Text>
+        </TouchableOpacity>
+        <Text style={rz.kvSmall}>The keys are checked with Razorpay first. Wrong keys are not saved. New payments use the new keys within about 15 seconds — no restart needed.</Text>
+      </View>
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+}
+
+const rz = StyleSheet.create({
+  card: {
+    backgroundColor: '#fff', borderRadius: 12, padding: 18, marginBottom: 16, maxWidth: 640,
+    borderWidth: 1, borderColor: '#EEE8E0',
+    ...(IS_WEB ? { boxShadow: '0 2px 6px rgba(0,0,0,0.04)' } as any : {}),
+  },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  badgeLive: { backgroundColor: '#E6F4EA' },
+  badgeTest: { backgroundColor: '#FFF1DB' },
+  badgeBad: { backgroundColor: '#FDECEA' },
+  badgeText: { fontSize: 12, fontWeight: '800' },
+  kv: { color: '#444', fontSize: 13.5, marginBottom: 6 },
+  kvSmall: { color: '#888', fontSize: 12, marginTop: 6, lineHeight: 17 },
+  mono: { fontFamily: IS_WEB ? 'ui-monospace, Menlo, Consolas, monospace' : 'monospace', color: '#240808', fontWeight: '700' },
+  monoInput: { fontFamily: IS_WEB ? 'ui-monospace, Menlo, Consolas, monospace' : 'monospace' },
+  inputBad: { borderColor: '#E53935' },
+  err: { color: '#B3261E', fontSize: 12, marginTop: 4 },
+  help: { color: '#666', fontSize: 12.5, marginBottom: 14, lineHeight: 18 },
+  eye: { width: 42, height: 42, borderRadius: 8, borderWidth: 1, borderColor: '#E0D8D0', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  note: { padding: 12, borderRadius: 10, fontSize: 13, lineHeight: 19, overflow: 'hidden' },
+  noteOk: { backgroundColor: '#E6F4EA', color: '#1B5E20' },
+  noteBad: { backgroundColor: '#FDECEA', color: '#B3261E' },
+  noteWarn: { backgroundColor: '#FFF1DB' },
+  saveBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'flex-start',
+    backgroundColor: GOLD, borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11, marginTop: 16,
+  },
+  saveText: { color: '#240808', fontSize: 13.5, fontWeight: '800' },
+});
 
 /* ── Main Component ────────────────────────────────────────────────────── */
 export default function PlatformSettings() {
@@ -1123,6 +1321,8 @@ export default function PlatformSettings() {
     seo:      <SEOTab      s={settings} set={set} />,
     features: <FeaturesTab s={settings} set={set} />,
     popup:    <PopupTab    s={settings} set={set} />,
+    appupdate: <AppUpdateTab s={settings} set={set} />,
+    razorpay: <RazorpayTab />,
   };
 
   return (
@@ -1134,7 +1334,7 @@ export default function PlatformSettings() {
           <Text style={s.headerTitle}>Platform Settings</Text>
           <Text style={s.headerSub}>Edit brand colors, pricing, hero text, and platform features</Text>
         </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 10, display: tab === 'razorpay' ? 'none' : 'flex' }}>
           <TouchableOpacity
             style={s.resetBtn}
             onPress={() => {
@@ -1153,11 +1353,11 @@ export default function PlatformSettings() {
           </TouchableOpacity>
           <TouchableOpacity style={[s.saveBtn, saving && { opacity: 0.7 }]} onPress={save} disabled={saving}>
             {saving ? (
-              <ActivityIndicator size="small" color="#1A0C07" />
+              <ActivityIndicator size="small" color="#240808" />
             ) : saved ? (
-              <><Ionicons name="checkmark" size={15} color="#1A0C07" /><Text style={s.saveBtnText}>Saved!</Text></>
+              <><Ionicons name="checkmark" size={15} color="#240808" /><Text style={s.saveBtnText}>Saved!</Text></>
             ) : (
-              <><Ionicons name="save-outline" size={15} color="#1A0C07" /><Text style={s.saveBtnText}>Save All Changes</Text></>
+              <><Ionicons name="save-outline" size={15} color="#240808" /><Text style={s.saveBtnText}>Save All Changes</Text></>
             )}
           </TouchableOpacity>
         </View>
@@ -1216,9 +1416,9 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: GOLD, borderRadius: 8,
     paddingHorizontal: 18, paddingVertical: 9,
-    ...(IS_WEB ? { boxShadow: '0 2px 8px rgba(212,175,55,0.35)' } as any : {}),
+    ...(IS_WEB ? { boxShadow: '0 2px 8px rgba(212,166,74,0.35)' } as any : {}),
   },
-  saveBtnText: { color: '#1A0C07', fontSize: 13, fontWeight: '800' },
+  saveBtnText: { color: '#240808', fontSize: 13, fontWeight: '800' },
 
   tabBarWrap: {
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#EEE8E0',
@@ -1242,7 +1442,7 @@ const f = StyleSheet.create({
   input: {
     borderWidth: 1, borderColor: '#E0D8D0', borderRadius: 8,
     paddingHorizontal: 14, paddingVertical: 10,
-    backgroundColor: '#fff', color: '#1A0C07', fontSize: 14,
+    backgroundColor: '#fff', color: '#240808', fontSize: 14,
     marginBottom: 0,
     ...(IS_WEB ? { outlineStyle: 'none' } as any : {}),
   },
@@ -1252,7 +1452,7 @@ const f = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#EEE8E0',
   },
-  toggleLabel: { color: '#1A0C07', fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  toggleLabel: { color: '#240808', fontSize: 14, fontWeight: '700', marginBottom: 2 },
   toggleDesc: { color: '#888', fontSize: 12 },
 
   sectionTitle: { color: DARK, fontSize: 16, fontWeight: '900' },
@@ -1269,7 +1469,7 @@ const f = StyleSheet.create({
   colorInput: {
     borderWidth: 1, borderColor: '#E0D8D0', borderRadius: 6,
     paddingHorizontal: 10, paddingVertical: 6,
-    color: '#1A0C07', fontSize: 13, fontFamily: 'monospace',
+    color: '#240808', fontSize: 13, fontFamily: 'monospace',
     ...(IS_WEB ? { outlineStyle: 'none' } as any : {}),
   },
 

@@ -27,6 +27,7 @@ export type User = {
   notify_video?: boolean;
   notify_live?: boolean;
   notify_booking?: boolean;
+  must_change_password?: boolean | number; // 5 Dec 2026: pujari with a temporary password
 };
 
 type AuthCtx = {
@@ -82,9 +83,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data);
       // Register for push after restoring session
       registerPushForUser();
-    } catch {
-      await clearAuthToken();
-      setUser(null);
+    } catch (e: any) {
+      // Only a real "session invalid" answer logs the user out. A network error / timeout / 5xx on
+      // page refresh used to wipe the token too (5 Dec 2026: admin was logged out on every refresh).
+      const status = e?.response?.status;
+      if (status === 401 || status === 403) {
+        await clearAuthToken();
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }

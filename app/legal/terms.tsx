@@ -3,19 +3,24 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../src/constants/theme';
+import { PageHero, IS_WEB } from '../../src/components/web/ds';
 
 export default function TermsOfService() {
   const router = useRouter();
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      {!IS_WEB && (
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.back} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="chevron-back" size={24} color={theme.colors.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Terms of Service</Text>
       </View>
+      )}
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={IS_WEB ? undefined : styles.body}>
+        {IS_WEB && <PageHero compact eyebrow="Legal" title="Terms of Service" onBack={() => router.back()} />}
+        <WebPad web={IS_WEB} style={styles.body}>
         <Text style={styles.updated}>Last updated: April 23, 2026</Text>
 
         <Section title="1. Acceptance of Terms">
@@ -86,6 +91,7 @@ export default function TermsOfService() {
           Email: legal@aatreya.org{'\n'}
           Website: https://sri.aatreya.org
         </Section>
+      </WebPad>
       </ScrollView>
     </SafeAreaView>
   );
@@ -109,9 +115,14 @@ const styles = StyleSheet.create({
   },
   back: { marginRight: 10 },
   title: { fontSize: 18, fontWeight: '700', color: theme.colors.text },
-  body: { padding: 20, paddingBottom: 60 },
+  body: { padding: 20, paddingBottom: 60, ...(IS_WEB ? { width: '100%', maxWidth: 860, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 20, marginTop: 28, marginBottom: 48, padding: 28, borderWidth: 1, borderColor: 'rgba(212,166,74,0.3)', boxShadow: '0 10px 30px rgba(91,23,23,0.08)' } as any : {}) },
   updated: { fontSize: 12, color: theme.colors.textMuted, marginBottom: 20, fontStyle: 'italic' },
   section: { marginBottom: 24 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.primary, marginBottom: 6 },
   sectionBody: { fontSize: 14, color: theme.colors.text, lineHeight: 22 },
 });
+
+// On web the page hero scrolls with the content; this keeps the content's padding
+function WebPad({ web, style, children }: { web: boolean; style: any; children: any }) {
+  return web ? <View style={style}>{children}</View> : <>{children}</>;
+}
